@@ -79,6 +79,7 @@
   <div id="advanced-controls-panel" class="advanced-controls-panel" hidden>
     <label><input id="ctrl-virtual-patching" type="checkbox"> Virtual patching</label>
     <label><input id="ctrl-canaries" type="checkbox"> Canaries</label>
+    <label title="Preview sensor coverage and planned canary placement (off by default)"><input id="ctrl-defender-overlay" type="checkbox"> Defender overlay</label>
     <label>Response policy
       <select id="ctrl-response-policy" title="Playbook uses directly attributed alerts. Human-led and Agentic share the current investigation and authority rules.">
         <option value="observe_only" selected>Observe only</option>
@@ -244,9 +245,91 @@ function formatAssetTooltip(asset, findings, credentials) {
 
 let estateOverview = { assetIds: new Set(), routeIds: new Set() };
 
+const CATEGORY_GLYPHS = {
+  edge: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 7.5 7 9.5 4-2 7-5 7-9.5V6Z"/></svg>',
+  identity: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="10" r="3.5"/><path d="M12.5 10H21M18 10v3M21 10v2.5"/></svg>',
+  api: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7 3 12l5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg>',
+  endpoint: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  ai: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.5"/></svg>',
+  data: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>',
+  decoy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 12l-9 9-9-9Z"/><circle cx="12" cy="12" r="2.2"/></svg>'
+};
+
+function assetCategory(asset) {
+  if (asset.isDecoy) return 'decoy';
+  if (asset.category && CATEGORY_GLYPHS[asset.category]) return asset.category;
+  if (asset.isLake || asset.isDb || asset.layerIdx === 3 || ['public-s3', 'public-blob'].includes(asset.groupId)) return 'data';
+  if (asset.groupId === 'ai-core') return 'ai';
+  if (asset.id?.startsWith('windows-') && !['windows-records'].includes(asset.id)) return 'endpoint';
+  if (['ivanti-epm', 'sentry-auth', 'forti-ems'].includes(asset.groupId)) return 'endpoint';
+  if (['iam-idp', 'ad-identity', 'aws-iam-broker', 'vault-creds'].includes(asset.groupId)) return 'identity';
+  if (asset.layerIdx === 0 || ['waf-proxy', 'threat-det', 'vuln-scan'].includes(asset.groupId)) return 'edge';
+  return 'api';
+}
+
+function isAssetMonitored(asset) {
+  const sensor = (estate?.sensors || []).find(s =>
+    (s.assetId && s.assetId === asset.id) ||
+    (!s.assetId && typeof s.layerIdx === 'number' && s.layerIdx === asset.layerIdx)
+  );
+  if (sensor) return sensor.availability !== false;
+  return (estate?.defensePosture?.telemetryLayers || []).includes(asset.layerIdx);
+}
+
+function updateArchitectureBackdrop(width, height) {
+  const backdrop = document.getElementById('architecture-backdrop');
+  if (!backdrop) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const titles = [
+    '01 · INTERNET & EDGE',
+    '02 · IDENTITY & CONTROL PLANE',
+    '03 · APPS, AI & ENDPOINTS',
+    '04 · CROWN-JEWEL DATA'
+  ];
+  const band = (width - 32) / 4;
+  const top = 6;
+  const boxH = Math.max(460, height - 16);
+  const children = [];
+  for (let i = 0; i < 4; i++) {
+    const zx = 16 + i * band + 4;
+    const zw = Math.max(120, band - 8);
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('class', 'zone-box');
+    rect.setAttribute('x', zx.toFixed(1));
+    rect.setAttribute('y', String(top));
+    rect.setAttribute('width', zw.toFixed(1));
+    rect.setAttribute('height', String(boxH));
+    rect.setAttribute('rx', '8');
+    const label = document.createElementNS(ns, 'text');
+    label.setAttribute('class', 'zone-header');
+    label.setAttribute('x', (zx + 10).toFixed(1));
+    label.setAttribute('y', String(top + 16));
+    label.textContent = titles[i];
+    children.push(rect, label);
+  }
+  const activeCfg = customDefenseConfig || normalizeDefenseConfig(defense);
+  const wafActive = !!(run?.defenseConfig?.virtualPatching ?? activeCfg.virtualPatching);
+  const wafX = 16 + band;
+  const line = document.createElementNS(ns, 'line');
+  line.setAttribute('class', wafActive ? 'waf-boundary-line active' : 'waf-boundary-line');
+  line.setAttribute('x1', wafX.toFixed(1));
+  line.setAttribute('y1', String(top + 24));
+  line.setAttribute('x2', wafX.toFixed(1));
+  line.setAttribute('y2', String(top + boxH - 8));
+  const wafLabel = document.createElementNS(ns, 'text');
+  wafLabel.setAttribute('class', wafActive ? 'waf-boundary-label active' : 'waf-boundary-label');
+  wafLabel.setAttribute('x', wafX.toFixed(1));
+  wafLabel.setAttribute('y', String(top + boxH - 14));
+  wafLabel.textContent = wafActive ? 'EDGE WAF · VIRTUAL PATCHING ACTIVE' : 'EDGE WAF · MONITOR ONLY';
+  children.push(line, wafLabel);
+  backdrop.replaceChildren(...children);
+}
+
 function layoutGraph(estate) {
-  const w = Math.max(1440, document.getElementById('viewport').clientWidth);
-  const graphTop = 128;
+  const viewportEl = document.getElementById('viewport');
+  const isPathCapture = new URLSearchParams(location.search).get('capture') === 'path';
+  const w = isPathCapture ? Math.max(640, viewportEl.clientWidth) : Math.max(960, viewportEl.clientWidth);
+  const graphTop = 108;
 
   currentWires.clear();
   currentControllerWires.clear();
@@ -264,8 +347,9 @@ function layoutGraph(estate) {
         <path d="M 2.2 1.8 L 8 5 L 2.2 8.2" fill="none" stroke="context-stroke" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
       </marker>
     </defs>
+    <g id="architecture-backdrop"></g>
   `;
-  document.getElementById('viewport').classList.remove('illustration-active');
+  viewportEl.classList.remove('illustration-active');
 
   const overviewRoutes = new Set(estate.overviewRouteIds || []);
   const overviewAssets = new Set();
@@ -315,11 +399,19 @@ function layoutGraph(estate) {
     el.style.left = `${node.x}px`;
     el.style.top = `${node.y}px`;
 
+    const cat = assetCategory(node);
+    const activeCfg = customDefenseConfig || normalizeDefenseConfig(defense);
+    const showSensors = document.getElementById('ctrl-defender-overlay')?.checked || (run?.defenseConfig?.responsePolicy || activeCfg.responsePolicy) !== 'observe_only';
+    const monitored = isAssetMonitored(node);
+    const sensorDot = showSensors
+      ? `<span class="node-sensor-dot${monitored ? '' : ' unmonitored'}" title="${monitored ? 'Telemetry sensor active' : 'No telemetry sensor on this asset'}"></span>`
+      : '';
     const badge = {code:node.isExternalEntry ? 'EXTERNAL SURFACE' : overviewAssets.has(node.id) ? 'ESTATE ASSET' : 'DISCOVERED ASSET',title:'No access established'};
     el.innerHTML = `
       <div class="node-icon-wrapper">
         <div class="node-halo"></div>
-        <div class="node-icon"></div>
+        <div class="node-icon" data-category="${cat}">${CATEGORY_GLYPHS[cat]}</div>
+        ${sensorDot}
       </div>
       <div class="node-label">${node.label}</div>
       <div class="node-kev">
@@ -386,31 +478,44 @@ function updateDiscoveredMap(time) {
   if (!discoveryPlan) return;
   const view = RunDiscovery.at(discoveryPlan,time,discoveryStarted);
   const initial = new Set([...discoveryPlan.initialAssetIds, ...estateOverview.assetIds]);
+  const defenderOverlay = !!document.getElementById('ctrl-defender-overlay')?.checked;
   let changed = false;
   for (const node of currentNodes.values()) {
-    const visible = view.known.has(node.id) || estateOverview.assetIds.has(node.id);
+    const visible = view.known.has(node.id) || estateOverview.assetIds.has(node.id) || (defenderOverlay && node.isDecoy);
     if (node.el.hidden === visible) changed = true;
     node.el.hidden = !visible;
     node.el.tabIndex = visible ? 0 : -1;
   }
-  const w = Math.max(1440,document.getElementById('viewport').clientWidth);
-  const band = (w-100)/4;
-  let bottom=128;
-  if (new URLSearchParams(location.search).get('capture') !== 'path') {
+  const viewportEl = document.getElementById('viewport');
+  const isEmbedded = new URLSearchParams(location.search).has('embedded');
+  const isPathCapture = new URLSearchParams(location.search).get('capture') === 'path';
+  const w = isPathCapture ? Math.max(640, viewportEl.clientWidth) : Math.max(960, viewportEl.clientWidth);
+  const band = (w - 32) / 4;
+  const rowStep = (estate?.assets?.length || 0) <= 24 ? 194 : 212;
+  let bottom = 108;
+  let plannedBottom = 108;
+  if (!isPathCapture) {
     for(let layer=0;layer<4;layer++) {
-      const lanes=[128,200];
+      const lanes=[108, 178];
       const known=[...currentNodes.values()].filter(n=>n.layerIdx===layer&&!n.el.hidden)
         .sort((a,b)=>Number(!initial.has(a.id))-Number(!initial.has(b.id)) || discoveryPlan.assetTimes[a.id]-discoveryPlan.assetTimes[b.id] || a.id.localeCompare(b.id));
       known.forEach((node,index)=>{
         const lane=index%2;
-        node.x=50+layer*band+(lane ? .75 : .25)*band;node.y=lanes[lane];
+        node.x=16+layer*band+(lane ? .75 : .25)*band;node.y=lanes[lane];
         node.el.style.left=`${node.x}px`;node.el.style.top=`${node.y}px`;
-        lanes[lane]+=200;
+        lanes[lane]+=rowStep;
       });
       bottom=Math.max(bottom,...lanes);
+      if (isEmbedded) {
+        const plannedCount = [...currentNodes.values()].filter(n => n.layerIdx === layer && (discoveryPlan.assetIds.includes(n.id) || estateOverview.assetIds.has(n.id))).length;
+        plannedBottom = Math.max(plannedBottom, 178 + Math.ceil(plannedCount / 2) * rowStep);
+      }
     }
-    const minimum=new URLSearchParams(location.search).has('embedded')?0:window.innerHeight;
-    document.getElementById('viewport').style.height=`${Math.max(minimum,bottom+160)}px`;
+    const headerH = isEmbedded ? 0 : (document.querySelector('.top-bar')?.getBoundingClientRect().height || 0);
+    const minimum = isEmbedded ? plannedBottom + 64 : Math.max(520, window.innerHeight - headerH - 22);
+    const targetH = Math.max(minimum, bottom + 64);
+    viewportEl.style.height = `${targetH}px`;
+    updateArchitectureBackdrop(w, targetH);
   }
   const edges = new Set([...view.relationshipIds, ...estateOverview.routeIds]);
   for(const [id,wire] of currentWires) {
@@ -444,7 +549,12 @@ function wirePath(source, target) {
   const y2 = target.y - uy * endPad;
   const xm = (x1 + x2) / 2;
   const ym = (y1 + y2) / 2;
-  return `M ${x1} ${y1} L ${xm} ${ym} L ${x2} ${y2}`;
+  const laneArc = (source.y <= target.y ? -1 : 1) * Math.min(24, Math.max(8, Math.abs(dx) * 0.07));
+  const c1x = (x1 + xm) / 2;
+  const c1y = (y1 + ym) / 2 + laneArc;
+  const c2x = (xm + x2) / 2;
+  const c2y = (ym + y2) / 2 - laneArc;
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${c1x.toFixed(1)} ${c1y.toFixed(1)} ${xm.toFixed(1)} ${ym.toFixed(1)} Q ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 }
 
 function controllerWirePath(node, ctrlPos, direction) {
@@ -547,8 +657,8 @@ function updateControllerSpace(time, animateExfilAssetIds = null) {
   });
   const isPathCapture = new URLSearchParams(location.search).get('capture') === 'path';
   const viewport = document.getElementById('viewport');
-  const w = isPathCapture ? Math.max(640, viewport.clientWidth) : Math.max(1440, viewport.clientWidth);
-  controllerBotPos = { x: w / 2, y: isPathCapture ? 26 : 34 };
+  const w = isPathCapture ? Math.max(640, viewport.clientWidth) : Math.max(960, viewport.clientWidth);
+  controllerBotPos = { x: w / 2, y: isPathCapture ? 26 : 50 };
   controllerBotEl.style.left = `${controllerBotPos.x}px`;
   controllerBotEl.style.top = `${controllerBotPos.y}px`;
   if (!links.length) {
@@ -672,7 +782,12 @@ function drawGitIllustration(proxy, width, y) {
 function createWire(source, target, relationship) {
   if (!source || !target) return;
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('class', estateOverview.routeIds.has(relationship.id) ? 'wire estate-route' : 'wire');
+  const classes = ['wire'];
+  if (estateOverview.routeIds.has(relationship.id)) classes.push('estate-route');
+  if (source.layerIdx === 0 && target.layerIdx === 1 && !(relationship.enforcementPointIds || []).includes('ep-edge-waf')) {
+    classes.push('waf-bypass-wire');
+  }
+  path.setAttribute('class', classes.join(' '));
   svg.appendChild(path);
   const wire = { source, target, path };
   path.setAttribute('d', wirePath(source, target));
@@ -1237,6 +1352,14 @@ function onIndependentSwitchChange() {
   if (el) el.addEventListener('change', onIndependentSwitchChange);
 });
 
+const ctrlDefenderOverlay = document.getElementById('ctrl-defender-overlay');
+if (ctrlDefenderOverlay) {
+  ctrlDefenderOverlay.addEventListener('change', () => {
+    resetGraph();
+    phases.slice(0, phaseIndex).forEach(phase => renderPhase(phase));
+    showTime(modeledTime);
+  });
+}
 if (archetypeSelector) {
   archetypeSelector.addEventListener('change', () => newInfra());
 }
