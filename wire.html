@@ -235,12 +235,14 @@ function renderSocTickets() {
   if (countEl) countEl.textContent = String(tickets.length);
   if (emptyEl) emptyEl.hidden = tickets.length > 0;
   cards.replaceChildren();
-  tickets.slice().reverse().forEach(ticket => {
+  const total = tickets.length;
+  tickets.slice().reverse().forEach((ticket, revIdx) => {
+    const num = String(total - revIdx).padStart(3, '0');
     const card = document.createElement('div');
     card.className = 'soc-card';
     const head = document.createElement('div'); head.className = 'soc-card-head';
     const title = document.createElement('span'); title.className = 'soc-title'; title.textContent = ticket.title;
-    const severity = document.createElement('span'); severity.className = 'soc-severity'; severity.textContent = ticket.severity;
+    const severity = document.createElement('span'); severity.className = 'soc-severity'; severity.textContent = `INC-${num} · ${ticket.severity}`;
     const detail = document.createElement('div'); detail.className = 'soc-detail'; detail.textContent = ticket.detail;
     head.append(title, severity); card.append(head, detail); cards.appendChild(card);
   });

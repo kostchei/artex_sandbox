@@ -39,23 +39,27 @@
     else if (event.credentialUsed) activity = `${account} authentication`;
     else activity = 'Service access';
 
-    if (event.outcome === 'blocked') return `${activity} blocked`;
-    if (event.outcome === 'suppressed') return `${activity} stopped by containment`;
-    if (event.outcome === 'conditional') return `${activity} outcome unresolved`;
-    if (event.outcome === 'budget_exhausted') return `${activity} evaluation incomplete`;
-    if (!success) return `${activity} attempted`;
+    if (event.outcome === 'blocked') return `WAF/Policy Block: ${activity}`;
+    if (event.outcome === 'suppressed') return `SOAR Mitigation: ${activity} halted`;
+    if (event.outcome === 'conditional') return `Pending Triage: ${activity} outcome unresolved`;
+    if (event.outcome === 'budget_exhausted') return `Incomplete Trace: ${activity} evaluation capped`;
+    if (!success) return `Failed Attempt: ${activity}`;
     if (action === 'data_exfiltration') return 'Outbound data transfer completed';
-    if (action === 'encryption') return 'Files encrypted on endpoints';
-    if (action === 'persistence') return 'Startup persistence established on endpoints';
+    if (action === 'encryption') return 'EDR Alert: Endpoint file encryption detected';
+    if (action === 'persistence') return 'EDR Alert: Registry startup modification detected';
     if (action === 'phishing_attachment') return 'Email attachment executed on endpoint';
-    if (action === 'diagnostic_access') return 'Credentials exposed through diagnostic logs';
-    if (action === 'password_spray') return 'Successful sign-in after password spraying';
-    if (finding.cveId || action === 'cve' || action === 'cve_authenticated') return 'Service exploited to gain access';
-    if (event.isProtectedRead) return `${account} accessed sensitive data`;
-    if (event.grantedCapability === 'data_read') return `${account} read data`;
-    if (event.credentialUsed && event.grantedCapability === 'app_exec') return `${account} used for remote execution`;
-    if (event.credentialUsed) return `${account} used to access service`;
-    return `${activity} observed`;
+    if (action === 'diagnostic_access') return 'Secret Alert: Credentials exposed in diagnostic logs';
+    if (action === 'password_spray') return 'IAM Alert: Sign-in following password spray';
+    if (finding.cveId || action === 'cve' || action === 'cve_authenticated') {
+      return finding.cveId
+        ? `SIEM Alert: Suspected exploit activity (${finding.cveId})`
+        : 'SIEM Alert: Suspected service exploit activity';
+    }
+    if (event.isProtectedRead) return `DLP Alert: ${account} read sensitive dataset`;
+    if (event.grantedCapability === 'data_read') return `SIEM Alert: ${account} queried datastore`;
+    if (event.credentialUsed && event.grantedCapability === 'app_exec') return `EDR Alert: Remote execution under ${account}`;
+    if (event.credentialUsed) return `IAM Alert: Service session opened by ${account}`;
+    return `IDS Alert: ${activity} detected`;
   }
   function controlTitle(event) {
     if (event.control === 'denied') return 'SOAR lacks response authority';
