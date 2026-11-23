@@ -371,7 +371,7 @@ async function main(){
     assert(arrowCheck.hasDefs, 'Expected SVG arrow markers in #wire-svg defs');
     assert.match(arrowCheck.markerEnd, /wire-arrow-strong/, 'Expected directional arrowhead marker-end on active attack wires');
     assert.match(arrowCheck.markerMid, /wire-chevron-mid/, 'Expected directional mid-wire chevron marker-mid on active attack wires');
-    assert.equal((arrowCheck.d.match(/Q/g) || []).length, 2, 'Expected halo-trimmed 2-segment curved Bezier path for mid and end arrow markers');
+    assert.equal((arrowCheck.d.match(/\bL\b/g) || []).length, 2, 'Expected halo-trimmed 2-segment straight path for mid and end arrow markers');
     await page.setViewportSize({width:1440,height:900});
     const bounds = await page.evaluate(() => {
       const visible = [...document.querySelectorAll('.node')].filter(n => !n.hidden);
