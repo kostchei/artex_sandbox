@@ -78,3 +78,6 @@ config.json
 ncs/
 private/
 internal/
+
+# Local planning notes
+docs/verisimilitude-and-readability-plan.md
