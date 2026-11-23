@@ -46,3 +46,35 @@ Thumbs.db
 node_modules/
 dist/
 build/
+
+# Secrets, keys & certificates (never commit)
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.kdbx
+id_rsa*
+id_ed25519*
+credentials*.json
+secrets*.json
+config.json
+
+# Local databases & runtime exports
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*-events.csv
+
+# Local AI-tool / agent state
+.claude/settings.local.json
+.playwright-mcp/
+.playwright-cli/
+
+# Work / client material: keep out of this public repo
+ncs/
+private/
+internal/
