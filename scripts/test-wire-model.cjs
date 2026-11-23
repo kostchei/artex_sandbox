@@ -1768,6 +1768,50 @@ for (let seed = 0; seed < 20; seed++) {
     assert(audit.displayOnlyAssets.some(a => a.assetId === 'edge-1' && a.referenceCve === 'CVE-2022-1388'));
   }
 
+  // W4: Explicit calibrated POLICY_PROFILES differentiate human_led vs agentic triage timing and concurrency queue
+  {
+    const multiBranch = makeV4Fixture({
+      assets: [
+        { id: 'edge-1', layerIdx: 0, isExternalEntry: true, interfaces: ['https'] },
+        { id: 'edge-2', layerIdx: 0, isExternalEntry: true, interfaces: ['https'] },
+        { id: 'app-1', layerIdx: 1, interfaces: ['https'] },
+        { id: 'app-2', layerIdx: 1, interfaces: ['https'] }
+      ],
+      routes: [
+        { id: 'r1', sourceId: 'edge-1', targetId: 'app-1', protocol: 'https', requiredSourceCapability: 'app_exec' },
+        { id: 'r2', sourceId: 'edge-2', targetId: 'app-2', protocol: 'https', requiredSourceCapability: 'app_exec' }
+      ],
+      weaknesses: [
+        { id: 'w-e1', assetId: 'edge-1', kind: 'anonymous_access', yieldsCapability: 'app_exec', technique: 'T1190' },
+        { id: 'w-e2', assetId: 'edge-2', kind: 'anonymous_access', yieldsCapability: 'app_exec', technique: 'T1190' },
+        { id: 'w-a1', assetId: 'app-1', kind: 'anonymous_access', yieldsCapability: 'data_read', technique: 'T1059' },
+        { id: 'w-a2', assetId: 'app-2', kind: 'anonymous_access', yieldsCapability: 'data_read', technique: 'T1059' }
+      ]
+    });
+    const humanCal = engine.simulateWireRun(multiBranch, 'human_led', 'artex', {
+      defenseConfig: { virtualPatching: false, canaries: false, responsePolicy: 'human_led', policyProfile: engine.POLICY_PROFILES.human_led }
+    });
+    const agenticCal = engine.simulateWireRun(multiBranch, 'soc', 'artex', {
+      defenseConfig: { virtualPatching: false, canaries: false, responsePolicy: 'agentic', policyProfile: engine.POLICY_PROFILES.agentic }
+    });
+    assert(humanCal.outcomes.response.queuedTriageCount > 0, 'W4: Calibrated human_led (maxConcurrentInvestigations=1) queues concurrent ARTEX branch alerts');
+    assert.equal(agenticCal.outcomes.response.queuedTriageCount, 0, 'W4: Calibrated agentic (maxConcurrentInvestigations=4) triages concurrent alerts without queue saturation');
+    const hConf = humanCal.controls.find(c => c.control === 'enforced');
+    const aConf = agenticCal.controls.find(c => c.control === 'enforced');
+    assert(hConf && aConf && hConf.timeSec > aConf.timeSec + 600, 'W4: Projected containment reflects human_led 900s vs agentic 25s triage delay');
+    assert(hConf.assumptionIds.includes('assumption-soc-human-led-profile'));
+    assert(aConf.assumptionIds.includes('assumption-soc-agentic-profile'));
+    const gatedExec = engine.executeScopedResponse({
+      estate: multiBranch,
+      proposedAction: { actionType: 'invalidate_session', targetScopeId: 'session-1' },
+      worldState: { invalidatedSessions: new Set(), revokedCredentials: new Set(), isolatedHosts: new Set(), closedExposures: new Set() },
+      defenderState: { confirmedResponses: new Map() },
+      defenseConfig: { policyProfile: { ...engine.POLICY_PROFILES.human_led, requiresApprovalForContainment: true } }
+    });
+    assert.equal(gatedExec.status, 'approval_required');
+    assert.equal(gatedExec.reasonCode, 'HUMAN_APPROVAL_REQUIRED');
+  }
+
   // Bounded Seed Property Checks (Spec Section 16: input immutability, unique IDs, valid references, deterministic replay, prerequisite closure, equal comparison budgets)
   for (const archetypeId of ['enterprise-identity', 'public-web', 'cloud-saas', 'cicd-secrets']) {
     for (let seed = 1; seed <= 8; seed++) {

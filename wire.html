@@ -59,6 +59,7 @@
       </select>
       <button id="map-replay-btn" class="trace-control" type="button">Replay</button>
       <button id="map-results-btn" class="trace-control" type="button">Results</button>
+      <button id="compare-defenses-btn" class="trace-control" type="button" aria-controls="defense-scorecard-drawer" aria-expanded="false">Compare 4 Defenses</button>
       <a id="dual-view-link" class="trace-control" href="dual.html">Dual view</a>
       <button id="activity-toggle" class="trace-control" type="button" aria-controls="single-activity" aria-expanded="true">Hide CVE stream</button>
       <select id="archetype-selector" class="trace-control" aria-label="Infrastructure archetype" title="Choose an infrastructure archetype or keep reference rotation">
@@ -92,13 +93,20 @@
     <label><input id="ctrl-canaries" type="checkbox"> Canaries</label>
     <label title="Preview sensor coverage and planned canary placement (off by default)"><input id="ctrl-defender-overlay" type="checkbox"> Defender overlay</label>
     <label>Response policy
-      <select id="ctrl-response-policy" title="Playbook uses directly attributed alerts. Human-led and Agentic share the current investigation and authority rules.">
+      <select id="ctrl-response-policy" title="Playbook uses directly attributed alerts. Human-led and Agentic differ when calibrated SOC profiles are active.">
         <option value="observe_only" selected>Observe only</option>
         <option value="playbook">Playbook</option>
         <option value="human_led">Human-led</option>
         <option value="agentic">Agentic</option>
       </select>
     </label>
+    <label>SOC profile
+      <select id="ctrl-policy-profile" title="Calibrated SOC assumptions model 15m human queue vs 25s parallel agentic triage; Matched uses identical parameters (Fixture F31).">
+        <option value="calibrated" selected>Calibrated SOC (15m / 25s)</option>
+        <option value="f31_matched">Matched baseline (F31)</option>
+      </select>
+    </label>
+    <span id="policy-profile-summary" class="policy-profile-summary"></span>
     <label>Generation mode
       <select id="ctrl-generation-mode">
         <option value="authored_walkthrough" selected>Authored walkthrough</option>
@@ -117,6 +125,7 @@
     </details>
   </div>
   <div id="run-hud" role="status"></div>
+  <section id="defense-scorecard-drawer" class="defense-scorecard-drawer" aria-label="4-Defense Comparison Scorecard" hidden></section>
 </header>
 <div class="single-stage">
 <aside id="range-rail" class="range-rail" aria-label="Range Operations panel">
@@ -175,6 +184,7 @@
 <script>
 const {
   CALIBRATION_REGISTER,
+  POLICY_PROFILES,
   PRE2023_ATTACK_PATTERNS,
   cveTooltip,
   generateEstate,
@@ -1327,6 +1337,10 @@ function updatePre2023PatternTooltip() {
 const ctrlVirtualPatching = document.getElementById('ctrl-virtual-patching');
 const ctrlCanaries = document.getElementById('ctrl-canaries');
 const ctrlResponsePolicy = document.getElementById('ctrl-response-policy');
+const ctrlPolicyProfile = document.getElementById('ctrl-policy-profile');
+const policyProfileSummary = document.getElementById('policy-profile-summary');
+const compareDefensesBtn = document.getElementById('compare-defenses-btn');
+const defenseScorecardDrawer = document.getElementById('defense-scorecard-drawer');
 const ctrlGenerationMode = document.getElementById('ctrl-generation-mode');
 const archetypeSelector = document.getElementById('archetype-selector');
 const advancedControlsToggle = document.getElementById('advanced-controls-toggle');
@@ -1334,11 +1348,34 @@ const advancedControlsPanel = document.getElementById('advanced-controls-panel')
 let customDefenseConfig = null;
 let importedPlayback = null;
 
-function syncSwitches(cfg) {
+function attachPolicyProfile(cfg) {
+  const modeProfile = ctrlPolicyProfile?.value || 'calibrated';
+  if (modeProfile === 'calibrated' && POLICY_PROFILES?.[cfg.responsePolicy]) {
+    return { ...cfg, policyProfile: { ...POLICY_PROFILES[cfg.responsePolicy] } };
+  }
+  const copy = { ...cfg };
+  delete copy.policyProfile;
+  return copy;
+}
+
+function updatePolicyProfileSummary(cfg) {
+  if (!policyProfileSummary) return;
+  if (cfg.policyProfile) {
+    const p = cfg.policyProfile;
+    policyProfileSummary.textContent = `${p.label}: triage ${formatEstimate(p.triageDelaySec)}, concurrency ${p.maxConcurrentInvestigations}`;
+  } else if (cfg.responsePolicy === 'human_led' || cfg.responsePolicy === 'agentic') {
+    policyProfileSummary.textContent = 'Matched F31 baseline (identical investigation & authority rules)';
+  } else {
+    policyProfileSummary.textContent = '';
+  }
+}
+
+function syncSwitches(cfg, { preserveProfile = false } = {}) {
+  const resolved = preserveProfile ? { ...cfg } : attachPolicyProfile(cfg);
   const matchingCard = [...modeButtons].find(button => {
     const preset = normalizeDefenseConfig(button.dataset.mode);
-    return preset.virtualPatching === cfg.virtualPatching && preset.canaries === cfg.canaries &&
-      preset.responsePolicy === cfg.responsePolicy;
+    return preset.virtualPatching === resolved.virtualPatching && preset.canaries === resolved.canaries &&
+      preset.responsePolicy === resolved.responsePolicy;
   });
   defense = matchingCard?.dataset.mode || 'baseline';
   customDefenseConfig = matchingCard ? null : cfg;
@@ -1346,11 +1383,83 @@ function syncSwitches(cfg) {
     button.classList.toggle('selected', button === matchingCard);
     button.setAttribute('aria-pressed', String(button === matchingCard));
   }
-  if (ctrlVirtualPatching) ctrlVirtualPatching.checked = !!cfg.virtualPatching;
-  if (ctrlCanaries) ctrlCanaries.checked = !!cfg.canaries;
-  if (ctrlResponsePolicy) ctrlResponsePolicy.value = cfg.responsePolicy;
+  if (ctrlVirtualPatching) ctrlVirtualPatching.checked = !!resolved.virtualPatching;
+  if (ctrlCanaries) ctrlCanaries.checked = !!resolved.canaries;
+  if (ctrlResponsePolicy) ctrlResponsePolicy.value = resolved.responsePolicy;
+  if (preserveProfile && ctrlPolicyProfile && ['human_led', 'agentic'].includes(resolved.responsePolicy)) {
+    ctrlPolicyProfile.value = resolved.policyProfile ? 'calibrated' : 'f31_matched';
+  }
+  updatePolicyProfileSummary(resolved);
 }
 syncSwitches(normalizeDefenseConfig(defense));
+
+function renderDefenseScorecard() {
+  if (!defenseScorecardDrawer || defenseScorecardDrawer.hidden || !estate) return;
+  const attackerId = attackerChoice === 'pre2023' ? activePre2023Group() : 'artex';
+  const modes = ['baseline', 'patch', 'soc', 'combined'];
+  const activeCfg = attachPolicyProfile(customDefenseConfig || normalizeDefenseConfig(defense));
+  const grid = document.createElement('div');
+  grid.className = 'scorecard-grid';
+  for (const mode of modes) {
+    const modeCfg = attachPolicyProfile(normalizeDefenseConfig(mode));
+    const evalRun = simulateWireRun(estate, mode, attackerId, { defenseConfig: modeCfg });
+    const reads = evalRun.outcomes?.impact?.sensitiveDatasetsRead || [];
+    const totalRecords = evalRun.outcomes?.impact?.totalSensitiveRecordsRead || 0;
+    const containedCount = evalRun.outcomes?.response?.invalidatedSessionIds?.length || 0;
+    const queuedCount = evalRun.outcomes?.response?.queuedTriageCount || 0;
+    const confirmedEvents = (evalRun.controls || []).filter(c => c.control === 'enforced');
+    const firstContainSec = confirmedEvents.length ? Math.min(...confirmedEvents.map(c => c.timeSec)) : null;
+    const ticketCount = (evalRun.tickets || []).length;
+    const isCurrent = activeCfg.virtualPatching === modeCfg.virtualPatching &&
+      activeCfg.canaries === modeCfg.canaries &&
+      activeCfg.responsePolicy === modeCfg.responsePolicy;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `scorecard-row${isCurrent ? ' active' : ''}`;
+    btn.dataset.scorecardMode = mode;
+    btn.setAttribute('aria-pressed', String(isCurrent));
+
+    const verdictText = reads.length
+      ? `Data Reached (${reads.length} set${reads.length === 1 ? '' : 's'})`
+      : evalRun.summary?.allContained
+        ? 'Contained'
+        : evalRun.summary?.incomplete
+          ? 'Budget Cap'
+          : 'No Data Read';
+    const verdictClass = reads.length ? 'breached' : 'protected';
+
+    const head = document.createElement('div');
+    head.className = 'scorecard-head';
+    const title = document.createElement('strong');
+    title.textContent = defenseLabels[mode];
+    const badge = document.createElement('span');
+    badge.className = `scorecard-badge ${verdictClass}`;
+    badge.textContent = verdictText;
+    head.append(title, badge);
+
+    const metrics = document.createElement('div');
+    metrics.className = 'scorecard-metrics';
+    const containmentLine = firstContainSec != null
+      ? `Containment ${formatEstimate(firstContainSec)} (${containedCount} sess)`
+      : `Containment none (${containedCount} sess)`;
+    const queueNote = queuedCount > 0 ? ` · ${queuedCount} queued` : '';
+    const recordLine = totalRecords > 0 ? `${totalRecords.toLocaleString()} recs` : '0 recs';
+    metrics.textContent = `${recordLine} · ${containmentLine}${queueNote} · ${ticketCount} tickets`;
+
+    btn.append(head, metrics);
+    btn.addEventListener('click', () => {
+      syncSwitches(normalizeDefenseConfig(mode));
+      playRun();
+    });
+    grid.appendChild(btn);
+  }
+  const note = document.createElement('div');
+  note.className = 'scorecard-note';
+  const attackerLabel = attackerChoice === 'artex' ? 'ARTEX (3 concurrent agents)' : `${pre2023Groups[attackerId]} (1 operator)`;
+  note.textContent = `Equal-budget read-only evaluation on current estate under ${attackerLabel}. Click a row to replay that posture.`;
+  defenseScorecardDrawer.replaceChildren(grid, note);
+}
 
 let playbackPaused = false;
 let playbackComplete = false;
@@ -1473,7 +1582,7 @@ function playRun() {
   cancelAnimationFrame(frame);
   const attackerId = attackerChoice === 'pre2023' ? activePre2023Group() : 'artex';
   updatePre2023PatternTooltip();
-  const activeConfig = customDefenseConfig || normalizeDefenseConfig(defense);
+  const activeConfig = attachPolicyProfile(customDefenseConfig || normalizeDefenseConfig(defense));
   const importedConfig = importedPlayback?.run.defenseConfig;
   if (importedPlayback && (importedPlayback.estate !== estate || importedPlayback.attackerId !== attackerId ||
       ['virtualPatching', 'canaries', 'responsePolicy'].some(key => importedConfig[key] !== activeConfig[key]))) {
@@ -1506,6 +1615,7 @@ function playRun() {
   runHud.title = runHud.textContent;
   showTime(0);
   renderRunEvidence(-1);
+  renderDefenseScorecard();
   startPlaybackLoop(0);
 }
 
@@ -1531,9 +1641,17 @@ function onIndependentSwitchChange() {
   }));
   playRun();
 }
-[ctrlVirtualPatching, ctrlCanaries, ctrlResponsePolicy].forEach(el => {
+[ctrlVirtualPatching, ctrlCanaries, ctrlResponsePolicy, ctrlPolicyProfile].forEach(el => {
   if (el) el.addEventListener('change', onIndependentSwitchChange);
 });
+
+if (compareDefensesBtn && defenseScorecardDrawer) {
+  compareDefensesBtn.addEventListener('click', () => {
+    defenseScorecardDrawer.hidden = !defenseScorecardDrawer.hidden;
+    compareDefensesBtn.setAttribute('aria-expanded', String(!defenseScorecardDrawer.hidden));
+    renderDefenseScorecard();
+  });
+}
 
 const ctrlDefenderOverlay = document.getElementById('ctrl-defender-overlay');
 if (ctrlDefenderOverlay) {
@@ -1590,7 +1708,7 @@ if (importManifestBtn && importManifestInput) {
       button.classList.toggle('selected', selected);
       button.setAttribute('aria-pressed', String(selected));
     }
-    syncSwitches(defenseConfig);
+    syncSwitches(defenseConfig, { preserveProfile: true });
     archetypeSelector.value = estate.archetypeId || 'auto';
     ctrlGenerationMode.value = estate.generationMode || 'authored_walkthrough';
     playRun();

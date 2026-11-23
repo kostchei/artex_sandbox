@@ -254,6 +254,40 @@
       "justification": "Models variation in automated and human-assisted SOC response pipelines across generated estates.",
       "uncertaintyTreatment": "seeded_draw_on_estate",
       "reviewNote": "Owned by the estate defensePosture; invariant when switching attacker profiles."
+    },
+    {
+      "id": "assumption-soc-human-led-profile",
+      "provenanceType": "expert_assumption",
+      "displayClassification": "synthetic_assumption",
+      "parameter": "POLICY_PROFILES.human_led",
+      "value": {
+        "triageDelaySec": 900,
+        "requiresApprovalForContainment": false,
+        "maxConcurrentInvestigations": 1
+      },
+      "unit": "policy_profile",
+      "applicableConditions": "Calibrated operational parameters for human-led SOC triage queue when explicitly enabled on defenseConfig.policyProfile",
+      "referencedStatisticIds": [],
+      "justification": "Synthetic analyst queue latency (15 min) and single-incident-per-batch triage capacity; identical labels without explicit policyProfile overrides still yield identical outcomes (Fixture F31).",
+      "uncertaintyTreatment": "explicit_policy_profile",
+      "reviewNote": "Causal outcomes depend strictly on these explicit parameters, never on the policy name string."
+    },
+    {
+      "id": "assumption-soc-agentic-profile",
+      "provenanceType": "expert_assumption",
+      "displayClassification": "synthetic_assumption",
+      "parameter": "POLICY_PROFILES.agentic",
+      "value": {
+        "triageDelaySec": 25,
+        "requiresApprovalForContainment": false,
+        "maxConcurrentInvestigations": 4
+      },
+      "unit": "policy_profile",
+      "applicableConditions": "Calibrated operational parameters for pre-authorized parallel agentic SOAR triage when explicitly enabled on defenseConfig.policyProfile",
+      "referencedStatisticIds": [],
+      "justification": "Synthetic 25-second automated correlation latency and 4-way concurrent triage capacity where telemetry and responseIntegrations permit.",
+      "uncertaintyTreatment": "explicit_policy_profile",
+      "reviewNote": "Honors identical missing-sensor, attribution, and authority failure modes."
     }
   ]
 }

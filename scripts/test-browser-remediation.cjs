@@ -383,6 +383,45 @@ async function main(){
     await page.click('#map-replay-btn');
     assert.equal(await page.evaluate(() => estate.id), overview.id);
     assert.equal(await page.evaluate(() => JSON.stringify(run.events)), combined);
+
+    // W4: 4-Defense Scorecard drawer & parameterized SOC policy profiles
+    await page.click('#compare-defenses-btn');
+    const scorecardCheck = await page.evaluate(() => {
+      const drawer = document.getElementById('defense-scorecard-drawer');
+      const rows = [...drawer.querySelectorAll('.scorecard-row')].map(r => ({
+        mode: r.dataset.scorecardMode,
+        text: r.textContent,
+        active: r.classList.contains('active')
+      }));
+      return { hidden: drawer.hidden, rows };
+    });
+    assert.equal(scorecardCheck.hidden, false, 'W4: Compare 4 Defenses opens scorecard drawer');
+    assert.deepEqual(scorecardCheck.rows.map(r => r.mode), ['baseline', 'patch', 'soc', 'combined']);
+    assert(scorecardCheck.rows.find(r => r.mode === 'combined')?.active, 'W4: Active posture is highlighted in scorecard');
+    await page.click('[data-scorecard-mode="patch"]');
+    assert.equal(await page.evaluate(() => defense), 'patch', 'W4: Clicking scorecard row switches active posture');
+    await page.click('#compare-defenses-btn');
+    assert.equal(await page.evaluate(() => document.getElementById('defense-scorecard-drawer').hidden), true);
+
+    if (await page.locator('#advanced-controls-panel').evaluate(el => el.hidden)) {
+      await page.locator('#advanced-controls-toggle').click();
+    }
+    await page.locator('#ctrl-response-policy').selectOption('human_led');
+    const calibratedState = await page.evaluate(() => ({
+      summary: document.getElementById('policy-profile-summary').textContent,
+      profileId: run.defenseConfig.policyProfile?.id
+    }));
+    assert.equal(calibratedState.profileId, 'human_led');
+    assert.match(calibratedState.summary, /Human-led SOC queue/);
+    await page.locator('#ctrl-policy-profile').selectOption('f31_matched');
+    const matchedState = await page.evaluate(() => ({
+      summary: document.getElementById('policy-profile-summary').textContent,
+      profile: run.defenseConfig.policyProfile || null
+    }));
+    assert.equal(matchedState.profile, null);
+    assert.match(matchedState.summary, /Matched F31 baseline/);
+    await page.locator('#ctrl-policy-profile').selectOption('calibrated');
+
     assert.deepEqual(errors,[]);
     if(process.env.REMEDIATION_SCREENSHOT) await page.screenshot({path:process.env.REMEDIATION_SCREENSHOT});
     console.log('PASS browser: New Infra, redirect, console; no label collisions or replay drift');

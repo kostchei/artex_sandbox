@@ -311,6 +311,32 @@
         justification: 'Models variation in automated and human-assisted SOC response pipelines across generated estates.',
         uncertaintyTreatment: 'seeded_draw_on_estate',
         reviewNote: 'Owned by the estate defensePosture; invariant when switching attacker profiles.'
+      },
+      {
+        id: 'assumption-soc-human-led-profile',
+        provenanceType: 'expert_assumption',
+        displayClassification: 'synthetic_assumption',
+        parameter: 'POLICY_PROFILES.human_led',
+        value: { triageDelaySec: 900, requiresApprovalForContainment: false, maxConcurrentInvestigations: 1 },
+        unit: 'policy_profile',
+        applicableConditions: 'Calibrated operational parameters for human-led SOC triage queue when explicitly enabled on defenseConfig.policyProfile',
+        referencedStatisticIds: [],
+        justification: 'Synthetic analyst queue latency (15 min) and single-incident-per-batch triage capacity; identical labels without explicit policyProfile overrides still yield identical outcomes (Fixture F31).',
+        uncertaintyTreatment: 'explicit_policy_profile',
+        reviewNote: 'Causal outcomes depend strictly on these explicit parameters, never on the policy name string.'
+      },
+      {
+        id: 'assumption-soc-agentic-profile',
+        provenanceType: 'expert_assumption',
+        displayClassification: 'synthetic_assumption',
+        parameter: 'POLICY_PROFILES.agentic',
+        value: { triageDelaySec: 25, requiresApprovalForContainment: false, maxConcurrentInvestigations: 4 },
+        unit: 'policy_profile',
+        applicableConditions: 'Calibrated operational parameters for pre-authorized parallel agentic SOAR triage when explicitly enabled on defenseConfig.policyProfile',
+        referencedStatisticIds: [],
+        justification: 'Synthetic 25-second automated correlation latency and 4-way concurrent triage capacity where telemetry and responseIntegrations permit.',
+        uncertaintyTreatment: 'explicit_policy_profile',
+        reviewNote: 'Honors identical missing-sensor, attribution, and authority failure modes.'
       }
     ]
   };
@@ -2126,6 +2152,25 @@
     human_led: { id: 'human_led', label: 'Human-Led SOC', virtualPatching: false, canaries: false, responsePolicy: 'human_led' }
   };
 
+  const POLICY_PROFILES = {
+    human_led: {
+      id: 'human_led',
+      label: 'Human-led SOC queue',
+      triageDelaySec: 900,
+      requiresApprovalForContainment: false,
+      maxConcurrentInvestigations: 1,
+      assumptionId: 'assumption-soc-human-led-profile'
+    },
+    agentic: {
+      id: 'agentic',
+      label: 'Agentic parallel SOAR',
+      triageDelaySec: 25,
+      requiresApprovalForContainment: false,
+      maxConcurrentInvestigations: 4,
+      assumptionId: 'assumption-soc-agentic-profile'
+    }
+  };
+
   function normalizeDefenseConfig(input) {
     if (typeof input === 'string') {
       const preset = DEFENSE_CONFIG_PRESETS[input];
@@ -2146,7 +2191,8 @@
       label: input.label || `Patch:${virtualPatching ? 'on' : 'off'} · Canary:${canaries ? 'on' : 'off'} · SOC:${responsePolicy}`,
       virtualPatching,
       canaries,
-      responsePolicy
+      responsePolicy,
+      ...(input.policyProfile && typeof input.policyProfile === 'object' && { policyProfile: { ...input.policyProfile } })
     };
   }
 
@@ -2455,7 +2501,7 @@
    * Scoped response executor (Spec Section 11.2, Invariants R05, R07, Fixtures F13–F15).
    * Checks integration availability, authority, supported actions, authorized scopes, and session/token lineage.
    */
-  function executeScopedResponse({ estate, proposedAction, worldState, defenderState }) {
+  function executeScopedResponse({ estate, proposedAction, worldState, defenderState, defenseConfig }) {
     const dedupKey = `${proposedAction.actionType}:${proposedAction.targetScopeId}`;
     if (defenderState.confirmedResponses.has(dedupKey)) {
       return {
@@ -2503,7 +2549,8 @@
       };
     }
 
-    if (integration.requiresApproval || estate.defensePosture?.responseAuthority === false) {
+    const requiresHumanApproval = Boolean(defenseConfig?.policyProfile?.requiresApprovalForContainment && !integration.preApproved);
+    if (integration.requiresApproval || estate.defensePosture?.responseAuthority === false || requiresHumanApproval) {
       return {
         status: 'approval_required',
         dedupKey,
@@ -2511,8 +2558,10 @@
         actionType: proposedAction.actionType,
         targetScopeId: proposedAction.targetScopeId,
         stateChanges: [],
-        reasonCode: 'AUTHORITY_UNAVAILABLE',
-        reason: `Response ${proposedAction.actionType} on ${proposedAction.targetScopeId} lacks automated authority or requires manual approval.`
+        reasonCode: requiresHumanApproval ? 'HUMAN_APPROVAL_REQUIRED' : 'AUTHORITY_UNAVAILABLE',
+        reason: requiresHumanApproval
+          ? `Response ${proposedAction.actionType} on ${proposedAction.targetScopeId} requires explicit human approval under ${defenseConfig.policyProfile.label}.`
+          : `Response ${proposedAction.actionType} on ${proposedAction.targetScopeId} lacks automated authority or requires manual approval.`
       };
     }
 
@@ -2686,6 +2735,8 @@
       triggeredDecoyKeys: new Set(),
       decoyAlerts: [],
       investigationsExecuted: 0,
+      batchInvestigations: 0,
+      queuedTriageCount: 0,
       confirmedResponses: new Map(),
       pendingInterventions: [], // queued reactive responses awaiting intervention contract resolution
       legitimateWorkflowsDisrupted: [],
@@ -2979,10 +3030,17 @@
           continue;
         }
 
-        // The fixed playbook uses the alert's direct evidence. Investigative
-        // policies share this bounded step and the same response authority.
+        const maxConcurrentTriage = defenseConfig.policyProfile?.maxConcurrentInvestigations;
+        if (policy !== 'playbook' && Number.isInteger(maxConcurrentTriage) && defenderState.batchInvestigations >= maxConcurrentTriage) {
+          defenderState.queuedTriageCount += 1;
+          transition('queued_triage', `SOC capacity (${maxConcurrentTriage} concurrent under ${defenseConfig.policyProfile.label}) saturated in batch ${dispatchBatch}; alert queued behind active triage.`);
+          continue;
+        }
+
+        // When no policyProfile override is present, human_led and agentic stay matched (F31).
         if (policy !== 'playbook' && defenderState.investigationsExecuted < runConfig.limits.maxInvestigationActions) {
           defenderState.investigationsExecuted += 1;
+          defenderState.batchInvestigations += 1;
           recordEvent({
             kind: 'investigation',
             causalParentIds: [causalEventId],
@@ -2993,7 +3051,8 @@
             reasonCode: 'INVESTIGATION_COMPLETED',
             reason: attributedSession
               ? `Correlated activity to session '${attributedSession}' and verified exposure context.`
-              : `Investigated alert on ${sig.targetAssetId}, but session attribution is absent.`
+              : `Investigated alert on ${sig.targetAssetId}, but session attribution is absent.`,
+            assumptionIds: defenseConfig.policyProfile?.assumptionId ? [defenseConfig.policyProfile.assumptionId] : []
           });
         }
 
@@ -3096,7 +3155,8 @@
             const preview = executeScopedResponse({
               estate, proposedAction: pending,
               worldState: structuredClone(worldState),
-              defenderState: structuredClone(defenderState)
+              defenderState: structuredClone(defenderState),
+              defenseConfig
             });
             if (preview.status !== 'confirmed') {
               pending.incident.status = preview.status === 'approval_required' ? 'awaiting_authority' : 'enforcement_failed';
@@ -3150,7 +3210,8 @@
           estate,
           proposedAction: pending,
           worldState,
-          defenderState
+          defenderState,
+          defenseConfig
         });
 
         if (execResult.status === 'confirmed') {
@@ -3206,7 +3267,8 @@
             estate,
             proposedAction: pending,
             worldState,
-            defenderState
+            defenderState,
+            defenseConfig
           });
           pending.incident.status = execResult.status === 'confirmed' ? 'enforcement_confirmed' : 'enforcement_failed';
           recordEvent({
@@ -3318,6 +3380,7 @@
       );
 
       dispatchBatch += 1;
+      defenderState.batchInvestigations = 0;
       for (const step of batch) {
         if (events.length >= runConfig.limits.maxRecordedEvents) {
           guardrailExhausted = true;
@@ -4115,7 +4178,8 @@
           estate,
           proposedAction: pending,
           worldState,
-          defenderState
+          defenderState,
+          defenseConfig
         });
         pending.incident.status = execResult.status === 'confirmed' ? 'enforcement_confirmed' : 'enforcement_failed';
         recordEvent({
@@ -4213,6 +4277,8 @@
         },
         response: {
           proposedCount: [...defenderState.incidents.values()].reduce((s, inc) => s + inc.proposedActions.length, 0),
+          queuedTriageCount: defenderState.queuedTriageCount,
+          policyProfile: defenseConfig.policyProfile ? { ...defenseConfig.policyProfile } : null,
           confirmedResponses: [...defenderState.confirmedResponses.values()],
           invalidatedSessionIds: [...worldState.invalidatedSessions],
           revokedCredentialIds: [...worldState.revokedCredentials],
@@ -4284,6 +4350,11 @@
     let elapsed = 0;
     let batchStart = 0;
 
+    const profileTriageDelaySec = Number.isFinite(run.defenseConfig?.policyProfile?.triageDelaySec)
+      ? run.defenseConfig.policyProfile.triageDelaySec
+      : 0;
+    const profileAssumptionId = run.defenseConfig?.policyProfile?.assumptionId || null;
+
     const projectedEvents = (run.events || []).map((ev, idx) => {
       const copy = structuredClone(ev);
       if (Number.isInteger(ev.dispatchBatch)) {
@@ -4298,6 +4369,12 @@
         const stepIncrement = Math.max(5, Math.round((timingContext.modeledPathDurationSec || 2700) / Math.max(8, run.events.length)));
         copy.startSec = idx * stepIncrement;
         copy.timeSec = (idx + 1) * stepIncrement;
+      }
+      if (profileTriageDelaySec > 0 && ['investigation', 'response_proposal', 'response_confirmation'].includes(copy.kind)) {
+        copy.timeSec += profileTriageDelaySec;
+        if (profileAssumptionId && !(copy.assumptionIds || []).includes(profileAssumptionId)) {
+          copy.assumptionIds = [...(copy.assumptionIds || []), profileAssumptionId];
+        }
       }
       copy.displayElapsedLabel = formatDurationSeconds(copy.timeSec);
       copy.provenanceClassification = 'simulated_outcome';
@@ -7477,6 +7554,7 @@
     CALIBRATION_REGISTER,
     BEHAVIOR_PRESETS,
     DEFENSE_CONFIG_PRESETS,
+    POLICY_PROFILES,
     INFRASTRUCTURE_ARCHETYPES,
     VENDOR_PROFILES,
     SCENARIO_TEMPLATES,
