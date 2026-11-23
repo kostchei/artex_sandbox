@@ -84,6 +84,10 @@ An environment may include one network-monitoring system, selected from Cacti, L
 
 The SOC tickets are illustrative, generated as activity occurs. A node can produce one or several tickets, with a title, severity and short alert description. Severity and breach detection are demonstration choices, not CVSS scores or actual SIEM findings. Remediation tickets appear when a modeled virtual patch, SOC response or canary triggers.
 
+SOC titles describe defender observations and outcomes, including account access to sensitive data and outbound transfers that were detected, completed, blocked or stopped by containment. Account roles come from modeled credentials; titles do not invent working hours or first-use history. Detection, response proposals and confirmed containment remain distinct. Details retain the asset, credential, technique/CVE and result.
+
+Reads retain all affected datasets and total their known volumes. Each readable dataset that allows export is evaluated separately against egress policy and containment. Partial known volumes are labeled as lower bounds rather than treating unknown quantities as zero; repeated evidence for the same dataset is not counted twice.
+
 See [current tool state and verification](docs/current-tool-state.md), [engineering specification](docs/wire-improvement-engineering-spec.md), [timing and data volumes](docs/wire-timing-and-volume.md), [wire diagram logic](docs/wire_diagram_logic.md), [Pre-LLM vs. ARTEX comparison notes](docs/pre-llm-vs-artex-comparison.md), and the [threat matrix](docs/cisa_kev_threat_matrix.md) for full model contracts and vulnerability background.
 
 ## Testing

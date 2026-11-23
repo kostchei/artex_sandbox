@@ -1,9 +1,13 @@
 const frames = [...document.querySelectorAll('iframe')];
 const status = document.getElementById('status');
 let estate, mode = 'baseline', animation, generation = 0;
-const gangNames = {lockbit:'LockBit', conti:'Conti', blackcat:'BlackCat', hive:'Hive', revil:'REvil'};
+const gangNames = {lockbit:'LockBit', conti:'Conti', blackcat:'BlackCat', hive:'Hive', revil:'REvil',
+  solarwinds:'APT29 · SolarWinds', darkside:'DarkSide · Colonial VPN', log4shell:'Log4Shell · Log4j', cl0p:'Cl0p · MOVEit Transfer'};
+const gangSelector = document.getElementById('pre2023-pattern');
+for (const [id, name] of Object.entries(gangNames)) gangSelector.add(new Option(name, id));
 let gangId = 'lockbit', gangDeck = [], infrastructureNumber = 1;
 function nextGang() {
+  gangDeck = gangDeck.filter(id=>id!==gangId);
   if (!gangDeck.length) gangDeck = Object.keys(gangNames).filter(id=>id!==gangId);
   return gangDeck.splice(Math.floor(Math.random()*gangDeck.length),1)[0];
 }
@@ -71,11 +75,19 @@ function newInfra() {
   let seed=crypto.getRandomValues(new Uint32Array(1))[0] || 1;
   if(seed===estate.seed) seed=seed%4294967295+1;
   document.getElementById('seed').value=seed;
-  gangId=nextGang(); infrastructureNumber++;
+  if (gangSelector.value === 'rotation') gangId=nextGang();
+  infrastructureNumber++;
   generate();
 }
 ready.then(()=>{
   const saved=sessionStorage.getItem('wire-comparison-estate');
+  if (saved) {
+    const profile = JSON.parse(sessionStorage.getItem('wire-comparison-profile') || 'null');
+    if (profile && gangNames[profile.gangId]) {
+      gangId = profile.gangId;
+      gangSelector.value = profile.selection === 'rotation' ? 'rotation' : gangId;
+    }
+  }
   if(saved){estate=JSON.parse(saved);document.getElementById('seed').value=estate.seed;prepare();status.textContent=describe()+' · Ready';}
   else generate();
   document.getElementById('run').disabled=false;
@@ -83,13 +95,20 @@ ready.then(()=>{
   document.getElementById('seed').onchange=generate;
   document.getElementById('seed').onkeydown=event=>{if(event.key==='Enter')generate();};
   document.getElementById('run').onclick=runBoth;
+  gangSelector.onchange=()=>{
+    if (gangSelector.value !== 'rotation') gangId=gangSelector.value;
+    prepare();status.textContent=describe()+' · Ready';
+  };
   document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{
     mode=button.dataset.mode;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b===button));
     prepare();status.textContent=describe()+' · Ready';
   });
   window.addEventListener('resize',fit);
 });
-document.getElementById('single').onclick=()=>sessionStorage.setItem('wire-return-estate',JSON.stringify(estate));
+document.getElementById('single').onclick=()=>{
+  sessionStorage.setItem('wire-return-estate',JSON.stringify(estate));
+  sessionStorage.setItem('wire-return-profile',JSON.stringify({gangId,selection:gangSelector.value}));
+};
 document.getElementById('fullscreen').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 
 const feedToggle = document.getElementById('activity-toggle');

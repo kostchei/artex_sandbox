@@ -2,6 +2,9 @@
 window.AttackFeed = {
   activity({estate, run, modeledTime, discoveryStarted, done, formatEstimate}) {
       if(!discoveryStarted)return [];
+      const readCount = volume => volume?.records != null ? ` · ${volume.records} records`
+        : volume?.knownRecords > 0 ? ` · at least ${volume.knownRecords} records (remaining count unknown)`
+        : volume ? ' · record count unknown' : '';
       const priorImpact = event => {
         const earlier = run.events.filter(previous=>previous.outcome==='succeeded' && previous.timeSec<=event.timeSec);
         if(earlier.some(previous=>previous.actionKind==='data_exfiltration'))return ' Earlier data exfiltration remains successful.';
@@ -19,7 +22,7 @@ window.AttackFeed = {
             :event.outcome==='ineligible'?event.analysisKind==='route_review'?'PATH REVIEW':'NO NEW ACCESS'
             :event.outcome==='suppressed'?'ATTEMPT STOPPED'
             :event.finding?.cveId || event.technique,technique:event.technique,
-          title:event.isProtectedRead?`${event.finding?.cveId || event.technique || 'Authorized read'} · Sensitive records accessed${event.dataFound?.records>0?` · ${event.dataFound.records} records`:''}`
+          title:event.isProtectedRead?`${event.finding?.cveId || event.technique || 'Authorized read'} · Sensitive records accessed${readCount(event.dataFound)}`
             :event.actionKind==='data_exfiltration'?`${event.finding.title}${event.technique?` · ${event.technique}`:''}`
             :event.analysisKind==='route_review'?'Review of an outgoing route'
             :event.outcome==='ineligible'?[event.finding?.cveId || event.finding?.technique,event.finding?.title].filter(Boolean).join(' · ')

@@ -127,6 +127,7 @@
 <script src="js/wire-engine.js"></script>
 <script src="js/run-discovery.js"></script>
 <script src="js/attack-feed.js"></script>
+<script src="js/soc-ticket.js"></script>
 <script>
 const {
   CALIBRATION_REGISTER,
@@ -632,25 +633,19 @@ function renderEvent(event, time, animate) {
     else wire.path.classList.add('hit-wire');
     if (animate && success) animatePulse(wire);
   }
-  socTickets.set(`${node.id}-${event.outcome}-${event.actionKind || 'access'}`, {
-    title: summary,
+  socTickets.set(event.id || `${node.id}-${event.outcome}-${event.actionKind || 'access'}`, {
+    title: SocTicket.title(event),
     severity: read || encrypted || exported ? 'CRITICAL' : (phished || persistent || blocked || contained || alertOnly) ? 'HIGH' : 'INFO',
-    detail: `${formatEstimate(time)} · ${result}`
+    detail: [formatEstimate(time), node.label, event.credentialUsed?.label, reference,
+      event.dataTransfer?.dataset, event.isProtectedRead && describeVolume(event.dataFound),
+      result, !success && event.reason].filter(Boolean).join(' · ')
   });
 }
 
 function renderControl(event) {
   const node = currentNodes.get(event.targetId);
   const visible = node && !node.el.hidden;
-  const title = event.control === 'denied' ? 'SOAR lacks response authority'
-    : event.control === 'failed' ? 'SOAR enforcement failed'
-    : event.control === 'enforced' ? 'SOAR containment effective'
-    : event.control === 'decision' ? (event.kind ? 'SOAR response proposed' : 'SOAR containment approved')
-    : event.control === 'investigation' ? 'SOAR investigation completed'
-    : event.control === 'conditional' ? 'Intervention ordering unresolved'
-    : event.control === 'unresolved' ? 'SOAR confirmation pending'
-    : event.source === 'canary' ? 'Canary alerted' : event.source === 'endpoint' ? 'Endpoint behavior telemetry'
-    : event.source === 'data-transfer' ? 'Data transfer telemetry' : event.source === 'sensor' ? 'Suspicious activity observed' : 'Boundary telemetry';
+  const title = SocTicket.controlTitle(event);
   if (visible && event.control === 'signal' && event.source === 'canary') {
     const marker = node.el.querySelector('.canary-marker') || document.createElement('span');
     marker.className = 'canary-marker';
@@ -659,7 +654,8 @@ function renderControl(event) {
   }
   const rootId = run.outcomes?.access.sessions[event.scope]?.rootAssetId || event.scope;
   const entry = currentNodes.get(rootId);
-  const detail = [formatEstimate(event.timeSec), entry && `Session via ${entry.label}`, event.reason].filter(Boolean).join(' · ');
+  const detail = [formatEstimate(event.timeSec), node?.label, entry && `Session via ${entry.label}`, event.reason,
+    event.control === 'signal' && 'Alert only; containment not confirmed'].filter(Boolean).join(' · ');
   if (visible) node.el.title += `\n${title} · ${detail}`;
   socTickets.set(event.id || `${event.scope}-${event.control}-${event.source}`, { title, severity: 'HIGH', detail });
 }
@@ -718,22 +714,32 @@ const volumeNumber = new Intl.NumberFormat('en-US');
 function describeVolume(volume) {
   const parts = [];
   if (Number.isSafeInteger(volume?.records)) parts.push(`${volumeNumber.format(volume.records)} records`);
+  else if (volume?.unknownRecordCounts) parts.push(volume.knownRecords > 0
+    ? `at least ${volumeNumber.format(volume.knownRecords)} records (remaining count unknown)` : 'record count unknown');
   if (Number.isSafeInteger(volume?.bytes)) parts.push(`${volumeNumber.format(volume.bytes)} bytes`);
+  else if (volume?.unknownByteCounts) parts.push(volume.knownBytes > 0
+    ? `at least ${volumeNumber.format(volume.knownBytes)} bytes (remaining size unknown)` : 'data size unknown');
   return parts.length ? parts.join(' / ') : 'volume unknown';
 }
 
 function describeDatasetVolume(asset, events) {
   if (asset.isDecoy) return '';
-  const read = events.find(event => event.targetId === asset.id && event.isProtectedRead && event.outcome === 'succeeded');
+  const reads = events.filter(event => event.targetId === asset.id && event.isProtectedRead && event.outcome === 'succeeded');
   const transfers = events.filter(event => event.targetId === asset.id && event.actionKind === 'data_exfiltration');
-  const exported = transfers.find(event => event.outcome === 'succeeded');
+  const exports = transfers.filter(event => event.outcome === 'succeeded');
   const inventory = (estate.datasets || []).filter(dataset => dataset.ownerAssetId === asset.id && dataset.sensitivity === 'sensitive' && !dataset.isDecoy);
-  if (!inventory.length && !read && !transfers.length) return '';
-  const available = inventory.length === 1 ? inventory[0] : asset.dataHandling;
+  if (!inventory.length && !reads.length && !transfers.length) return '';
+  const available = inventory.length ? WireEngine.summarizeDatasetVolumes(inventory) : asset.dataHandling;
+  const readVolume = WireEngine.summarizeDatasetVolumes(reads.flatMap(event => event.dataFound?.datasets ||
+    [{datasetId: asset.id, ...event.dataFound}]));
+  const exportVolume = WireEngine.summarizeDatasetVolumes(exports.map(event => event.dataTransfer));
+  const exportedIds = new Set(exports.map(event => event.dataTransfer.datasetId));
+  const incompleteExport = transfers.some(event => event.outcome !== 'succeeded' &&
+    !exportedIds.has(event.dataTransfer?.datasetId || event.finding?.dataTransfer?.datasetId));
   return [
     `Available · ${describeVolume(available)}`,
-    read ? `Read · ${describeVolume(read.dataFound)}` : 'Read · none recorded',
-    exported ? `Exported · ${describeVolume(exported.dataTransfer)}`
+    reads.length ? `Read · ${describeVolume(readVolume)}` : 'Read · none recorded',
+    exports.length ? `Exported · ${describeVolume(exportVolume)}${incompleteExport ? ' · Other exports incomplete' : ''}`
       : transfers.some(event => ['suppressed', 'interrupted'].includes(event.outcome))
         ? 'Export incomplete · transferred volume unknown'
         : 'Export · no completion recorded'
@@ -1168,6 +1174,7 @@ async function startWire() {
 }
 document.getElementById('dual-view-link').addEventListener('click', () => {
   sessionStorage.setItem('wire-comparison-estate', JSON.stringify(estate));
+  sessionStorage.setItem('wire-comparison-profile', JSON.stringify({gangId:activePre2023Group(),selection:pre2023Pattern.value}));
 });
 document.fonts.ready.then(() => {
   if (new URLSearchParams(location.search).has('embedded') || new URLSearchParams(location.search).get('capture') === 'path') return;
@@ -1175,6 +1182,12 @@ document.fonts.ready.then(() => {
   if (saved) {
     sessionStorage.removeItem('wire-return-estate');
     estate = JSON.parse(saved); referenceCase = null; infrastructureNumber = 1;
+    const profile = JSON.parse(sessionStorage.getItem('wire-return-profile') || 'null');
+    sessionStorage.removeItem('wire-return-profile');
+    if (profile && pre2023Groups[profile.gangId]) {
+      pre2023Group = profile.gangId;
+      pre2023Pattern.value = profile.selection === 'rotation' ? 'rotation' : profile.gangId;
+    }
     if (estate.archetypeId === 'full-enterprise') archetypeSelector.value = 'full-enterprise';
     playRun();
   } else startWire();

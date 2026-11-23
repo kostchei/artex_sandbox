@@ -136,7 +136,7 @@ async function main(){
       const phish=await panels[0].evaluate(()=>{comparison.advance(Infinity);return {state:currentNodes.get('windows-desktop').el.querySelector('.node-state').textContent,
         tickets:[...socTickets.values()],impact:run.result.impact};});
       assert.equal(phish.state,'PHISH EXECUTED');assert.equal(phish.impact,false);
-      assert(phish.tickets.some(t=>t.title.includes('Phishing attachment executed')&&t.severity==='HIGH'),`${gang} phishing alert appears without lateral movement`);
+      assert(phish.tickets.some(t=>t.title==='Email attachment executed on endpoint'&&t.severity==='HIGH'),`${gang} phishing alert appears without lateral movement`);
       assert(await panels[0].evaluate(()=>comparison.done),`${gang} isolated phish completes`);
       const lateral=await panels[0].evaluate(()=>({hud:runHud.textContent,activity:comparison.activity()}));
       assert.match(lateral.hud,/No lateral movement established|Lateral movement failed/);
@@ -168,6 +168,38 @@ async function main(){
       return {estate:JSON.stringify(estate),run:JSON.stringify(run),visible:[...currentNodes.values()].filter(n=>!n.el.hidden).map(n=>n.id),expected:discoveryPlan.assetIds};
     });
     assert.deepEqual(pathEnd.visible,pathEnd.expected);assert.equal(pathEnd.estate,pathStart.estate);assert.equal(pathEnd.run,pathStart.run);
+    await page.goto(`${base}/wire.html`);
+    await page.waitForFunction(()=>typeof run === 'object');
+    for (const profile of ['lockbit','conti','blackcat','hive','revil','solarwinds','darkside','log4shell','cl0p']) {
+      await page.selectOption('#pre2023-pattern', profile);
+      const originalEstate = await page.evaluate(()=>JSON.stringify(estate));
+      await page.click('#dual-view-link');
+      await page.waitForFunction(()=>!document.getElementById('run').disabled);
+      assert.equal(await page.locator('#pre2023-pattern').inputValue(), profile);
+      assert.equal(await page.frames().find(frame=>frame.url().includes('embedded')).evaluate(()=>run.attackerProfile.gangId), profile);
+      assert.equal(await page.evaluate(()=>JSON.stringify(estate)), originalEstate);
+      await page.click('[data-mode="combined"]');
+      assert.equal(await page.evaluate(()=>gangId), profile, 'Defense changes preserve the pinned profile');
+      await page.click('#single');
+      await page.waitForFunction(()=>typeof run === 'object');
+      assert.equal(await page.locator('#pre2023-pattern').inputValue(), profile);
+      assert.equal(await page.evaluate(()=>JSON.stringify(estate)), originalEstate);
+      await page.click('[data-attacker="pre2023"]');
+      assert.equal(await page.evaluate(()=>run.attackerProfile.gangId), profile);
+    }
+    await page.click('#dual-view-link');
+    await page.waitForFunction(()=>!document.getElementById('run').disabled);
+    await page.selectOption('#pre2023-pattern','solarwinds');
+    await page.click('#new');
+    assert.equal(await page.evaluate(()=>gangId), 'solarwinds', 'New Infra preserves a pinned profile');
+    await page.selectOption('#pre2023-pattern','rotation');
+    await page.click('#new');
+    assert.notEqual(await page.evaluate(()=>gangId), 'solarwinds', 'Automatic rotation still changes the active profile');
+    const rotatedProfile = await page.evaluate(()=>gangId);
+    await page.click('#single');
+    await page.waitForFunction(()=>typeof run === 'object');
+    assert.equal(await page.locator('#pre2023-pattern').inputValue(), 'rotation');
+    assert.equal(await page.evaluate(()=>activePre2023Group()), rotatedProfile);
     assert.deepEqual(errors,[]);
     console.log('PASS comparison discovery: shared initial view, growing fit, trace filtering, fresh seeds, gang rotation, stable replay/defenses, explicit seed reproduction');
   }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}

@@ -236,6 +236,32 @@ async function main(){
     assert.match(evidence.volumes, /Exported .* records/);
     assert(evidence.references.includes('00:02:07'));
     assert(evidence.references.includes('04:00:00'));
+    await page.click('[data-attacker="artex"]');
+    for (const unknown of [false, true]) {
+      const multi = await page.evaluate(unknown => {
+        syncSwitches(normalizeDefenseConfig('baseline'));
+        estate = generateEstate({seed:1, generationMode:'authored_walkthrough'});
+        estate.assets.forEach(asset => { asset.egress = {responseExportAllowed:true, cloudUploadAllowed:true}; });
+        const dataset = estate.datasets.find(dataset => dataset.ownerAssetId === 'db-rds-1');
+        estate.datasets.push({...structuredClone(dataset), id:'second-dataset', records:unknown ? null : 333, bytes:333000});
+        playRun();finishRun();
+        const tickets = [...socTickets.values()];
+        const asset = estate.assets.find(asset => asset.id === 'db-rds-1');
+        const exported = run.events.find(event => event.targetId === asset.id && event.actionKind === 'data_exfiltration' && event.outcome === 'succeeded');
+        return {volumes:describeDatasetVolume(asset, run.events),
+          supersededFailure:describeDatasetVolume(asset, [...run.events, {...exported, outcome:'blocked'}]),
+          feed:document.getElementById('single-activity').textContent,
+          titles:tickets.map(ticket => ticket.title),
+          exports:tickets.filter(ticket => ticket.title === 'Outbound data transfer completed')};
+      }, unknown);
+      assert.match(multi.volumes, unknown ? /Read · at least 3,537 records/ : /Read · 3,870 records/);
+      assert.match(multi.volumes, unknown ? /Exported · at least 3,537 records/ : /Exported · 3,870 records/);
+      assert.match(multi.feed, unknown ? /at least 3537 records/ : /3870 records/);
+      assert.equal(multi.exports.length, 2, 'SOC retains both dataset transfer outcomes');
+      assert(!multi.supersededFailure.includes('Other exports incomplete'), 'A failed attempt cannot erase the same dataset\'s completed export');
+      assert(multi.titles.every(title => !/Valid Accounts|HTTP\/API bulk data export/.test(title)));
+      assert(multi.exports.every(ticket => /db-rds|Postgres/i.test(ticket.detail) && /DATA EXFILTRATED/.test(ticket.detail)));
+    }
     const badges = await page.evaluate(() => {
       const fixture = WireEngine.createComparisonEstate();
       fixture.assets = fixture.assets.filter(asset => ['cmp-edge', 'cmp-data'].includes(asset.id));

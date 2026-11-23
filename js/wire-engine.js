@@ -3135,6 +3135,7 @@
     // pre-action state, while every attempted action consumes the same shared `maxActionAttempts` budget.
     const maxBranches = Math.max(1, attackerProfile.maxConcurrentBranches || 1);
     const visitedStateTransitions = new Set();
+    const exportedDatasetIds = new Set();
 
     function scoreCandidateForPolicy(cand) {
       if (cand.localFinding) {
@@ -3191,7 +3192,7 @@
       for (let i = 0; i < frontier.length && batch.length < maxBranches; i++) {
         const cand = frontier[i];
         // Avoid dispatching two concurrent workers to the exact same target+capability in the same batch
-        const targetCapKey = `${cand.targetAsset.id}:${cand.localFinding?.kind || 'access'}`;
+        const targetCapKey = `${cand.targetAsset.id}:${cand.localFinding?.kind || 'access'}:${cand.localFinding?.dataTransfer?.datasetId || ''}`;
         if (batchTargets.has(targetCapKey)) {
           attackerKnowledge.duplicatedWork += 1;
           continue;
@@ -3452,7 +3453,9 @@
         // Execute the first distinct eligible action
         const existingReach = worldState.reachedAssets.get(step.targetAsset.id);
         const distinctCandidates = existingReach
-          ? policyAllowed.filter(c => !existingReach.capabilities.has(c.yieldsCapability))
+          ? policyAllowed.filter(c => c.actionKind === 'data_exfiltration'
+            ? !exportedDatasetIds.has(c.dataTransfer.datasetId)
+            : !existingReach.capabilities.has(c.yieldsCapability))
           : policyAllowed;
 
         if (distinctCandidates.length === 0) {
@@ -3730,6 +3733,7 @@
 
         }
         if (chosenAction.actionKind === 'data_exfiltration' && chosenAction.dataTransfer) {
+          exportedDatasetIds.add(chosenAction.dataTransfer.datasetId);
           objectiveChanges.push({
             kind: 'dataset_export',
             datasetId: chosenAction.dataTransfer.datasetId,
@@ -3866,8 +3870,8 @@
         // 6. Expand frontier with newly discovered routes, post-compromise actions, and capability/credential revisits (F20)
         if (!step.localFinding) {
           // Enqueue data exfiltration if sensitive dataset was read
-          const exportableDataset = readDatasets.find(ds => ds.allowedOperations.includes('export'));
-          if (exportableDataset) {
+          const exportableDatasets = readDatasets.filter(ds => ds.allowedOperations.includes('export'));
+          for (const ds of exportableDatasets) {
             const responseExport = !attackerProfile.gangId;
             const method = DATA_EXPORT_METHODS[attackerProfile.gangId];
             if (responseExport || method) {
@@ -3877,11 +3881,10 @@
                   collectorId = worldState.reachedAssets.get(collectorId)?.sourceId;
                 }
               }
-              const ds = exportableDataset;
               const records = ds.records ?? null;
               const bytes = ds.bytes ?? null;
               const exfilFinding = {
-                id: `EXFIL:${step.targetAsset.id}`,
+                id: `EXFIL:${step.targetAsset.id}:${ds.id}`,
                 kind: 'data_exfiltration',
                 assetId: step.targetAsset.id,
                 collectorId: collectorId || step.targetAsset.id,
@@ -4138,6 +4141,22 @@
         }
       }
     };
+  }
+
+  // Keep per-dataset evidence and distinguish partial known totals from complete totals.
+  function summarizeDatasetVolumes(volumes) {
+    const datasets = [...new Map(volumes.map(volume => [volume.datasetId || volume.id, {
+      datasetId: volume.datasetId || volume.id,
+      records: Number.isSafeInteger(volume.records) && volume.records >= 0 ? volume.records : null,
+      bytes: Number.isSafeInteger(volume.bytes) && volume.bytes >= 0 ? volume.bytes : null
+    }])).values()];
+    const knownRecords = datasets.reduce((sum, dataset) => sum + (dataset.records ?? 0), 0);
+    const knownBytes = datasets.reduce((sum, dataset) => sum + (dataset.bytes ?? 0), 0);
+    const unknownRecordCounts = datasets.filter(dataset => dataset.records === null).length;
+    const unknownByteCounts = datasets.filter(dataset => dataset.bytes === null).length;
+    return {datasets, knownRecords, knownBytes, unknownRecordCounts, unknownByteCounts,
+      records: unknownRecordCounts ? null : knownRecords,
+      bytes: unknownByteCounts ? null : knownBytes};
   }
 
   /**
@@ -7114,8 +7133,8 @@
         if (event.outcome === 'succeeded') {
           if (!reached.has(event.targetId) && target && !target.isDecoy) layerSuccessCounts[target.layerIdx] += 1;
           reached.add(event.targetId);
-          const read = event.objectiveChanges.find(change => change.kind === 'dataset_read');
-          if (read) playbackEvent.dataFound = { records: read.records, bytes: read.bytes };
+          const reads = event.objectiveChanges.filter(change => change.kind === 'dataset_read');
+          if (reads.length) playbackEvent.dataFound = summarizeDatasetVolumes(reads);
         }
         events.push(playbackEvent);
       } else if (event.kind === 'decoy_interaction' && event.decoyAlert?.alertDelivered) {
@@ -7361,6 +7380,7 @@
     executeScopedResponse,
     createDefaultRunConfig,
     simulateScenario,
+    summarizeDatasetVolumes,
     projectRun,
     evaluateComparison,
     exportManifest,
