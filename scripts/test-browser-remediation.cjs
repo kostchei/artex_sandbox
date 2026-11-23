@@ -149,10 +149,52 @@ async function main(){
       estate=generateEstate({preset:'demo',seed:404,seedExercise:false});
       estate.findings=[];estate.credentials=[];referenceCase=null;playRun();finishRun();
     });
-    const neutral=await page.evaluate(()=>({label:run.result.label,style:runHud.className,text:runHud.textContent}));
+    const neutral=await page.evaluate(()=>({label:run.result.label,style:runHud.className,text:runHud.textContent,
+      controllerHidden:document.getElementById('controller-bot').hidden,
+      controllerWires:document.querySelectorAll('.controller-wire').length}));
     assert.equal(neutral.label,'No protected read established');
     assert.equal(neutral.style,'');
     assert(neutral.text.includes(neutral.label),'Neutral result must be rendered from classifyRun');
+    assert.equal(neutral.controllerHidden,true,'Controller bot stays hidden when no sources or exfil occur');
+    assert.equal(neutral.controllerWires,0,'No grey controller lines on a neutral run');
+    const controllerCheck=await page.evaluate(()=>{
+      syncSwitches(normalizeDefenseConfig('baseline'));
+      attackerChoice='artex';
+      estate=generateEstate({generationMode:'authored_walkthrough',seed:2});
+      for(const asset of estate.assets)asset.egress={responseExportAllowed:true,cloudUploadAllowed:true};
+      referenceCase=null;
+      playRun();cancelAnimationFrame(frame);
+      const hiddenAtStart=document.getElementById('controller-bot').hidden;
+      finishRun();
+      const bot=document.getElementById('controller-bot');
+      const br=bot.getBoundingClientRect();
+      const overlaps=[...document.querySelectorAll('.node-label, .node-kev')].filter(n=>getComputedStyle(n).display!=='none')
+        .map(n=>n.getBoundingClientRect())
+        .filter(r=>br.left<r.right&&br.right>r.left&&br.top<r.bottom&&br.bottom>r.top).length;
+      const wires=[...document.querySelectorAll('.controller-wire')].map(p=>({
+        kind:p.dataset.kind,direction:p.dataset.direction,d:p.getAttribute('d')||'',
+        markerEnd:getComputedStyle(p).markerEnd||'',markerMid:getComputedStyle(p).markerMid||''
+      }));
+      bot.click();
+      const artexResult = {hiddenAtStart,hiddenAtEnd:bot.hidden,hasExfil:bot.classList.contains('has-exfil'),
+        title:bot.querySelector('.controller-bot-title').textContent,overlaps,wires,
+        details:document.getElementById('asset-details').textContent};
+      attackerChoice='pre2023';pre2023Group='lockbit';playRun();finishRun();
+      const preBot=document.getElementById('controller-bot');
+      return {...artexResult,preHidden:preBot.hidden,preTitle:preBot.querySelector('.controller-bot-title').textContent,
+        preIcon:preBot.querySelector('.controller-bot-icon').dataset.icon};
+    });
+    assert.equal(controllerCheck.hiddenAtStart,true,'Controller bot stays hidden before playback begins');
+    assert.equal(controllerCheck.hiddenAtEnd,false,'Controller bot appears when sources or exfil are active');
+    assert.equal(controllerCheck.hasExfil,true,'Controller bot highlights active exfiltration');
+    assert.equal(controllerCheck.title,'Controller Bot');
+    assert.equal(controllerCheck.preHidden,false,'Pre-LLM shows CrimeGang C2 when sources or exfil are active');
+    assert.equal(controllerCheck.preTitle,'CrimeGang C2');
+    assert.equal(controllerCheck.preIcon,'c2');
+    assert.equal(controllerCheck.overlaps,0,'Controller bot must not overlap enterprise labels or callouts');
+    assert(controllerCheck.wires.some(w=>w.kind==='exfil'&&w.direction==='to_controller'&&/wire-arrow-strong/.test(w.markerEnd)&&/wire-chevron-mid/.test(w.markerMid)),'Exfil grey wire must point back to the Controller Bot with directional arrows');
+    assert(controllerCheck.wires.some(w=>w.kind==='credential_source'&&w.direction==='to_controller'),'Credential/data sources must connect back to the Controller Bot');
+    assert.match(controllerCheck.details,/Exfiltrated back to workspace/);
     const previous=await page.evaluate(()=>JSON.stringify(estate));
     await page.click('#new-run-btn');
     assert.notEqual(await page.evaluate(()=>JSON.stringify(estate)),previous);

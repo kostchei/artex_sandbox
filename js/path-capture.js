@@ -68,6 +68,7 @@ if (new URLSearchParams(location.search).get('capture') === 'path') {
     });
     document.getElementById('viewport').style.height=`${rows*168+60}px`;
     for(const wire of currentWires.values())wire.path.setAttribute('d',typeof wirePath==='function'?wirePath(wire.source,wire.target):`M ${wire.source.x} ${wire.source.y} L ${wire.target.x} ${wire.target.y}`);
+    if(typeof updateControllerSpace==='function')updateControllerSpace(modeledTime||0);
     const chainIds=new Set(selection.chainIds||[]);
     for(const node of currentNodes.values()){
       const tag=document.createElement('span');tag.className='branch-kind'+(chainIds.has(node.id)?'':' exploration');tag.textContent=chainIds.has(node.id)?'BREACH CHAIN':'EXPLORATION';node.el.append(tag);

@@ -57,5 +57,59 @@
       : 'No lateral movement established';
     return {summary,detail:reasons.join(' '),reachedTargets:[...reached]};
   }
-  return {observed,create,at,lateralStatus};
+  const CONTROLLER_RANK={credential_source:1,data_read:2,exfil:3};
+  // Derive shared-workspace return links (data/credential sources and exfiltration)
+  // plus cross-branch shared credential reuse strictly from observed run events.
+  function controllerLinks(estate,run,time=Infinity,started=true) {
+    if(!started || !run?.events?.length)return [];
+    const assets=new Map((estate?.assets||[]).map(a=>[a.id,a]));
+    const links=new Map();
+    const upsert=(direction,assetId,kind,eventTime)=>{
+      if(!assetId || (assets.size && !assets.has(assetId)))return null;
+      const key=`${direction}:${assetId}`;
+      let entry=links.get(key);
+      if(!entry){
+        entry={key,assetId,direction,kind,firstSec:eventTime,lastSec:eventTime,
+          credentials:[],transfers:[],sourceAssetIds:[],hasDataRead:false};
+        links.set(key,entry);
+      }else{
+        entry.firstSec=Math.min(entry.firstSec,eventTime);
+        entry.lastSec=Math.max(entry.lastSec,eventTime);
+        if(direction==='to_controller' && (CONTROLLER_RANK[kind]||0)>(CONTROLLER_RANK[entry.kind]||0))entry.kind=kind;
+      }
+      return entry;
+    };
+    const pushUnique=(list,value)=>{if(value && !list.includes(value))list.push(value);};
+    for(const event of run.events) {
+      if(event.outcome!=='succeeded' || event.policySkipped || event.grantedCapability==='decoy_alert')continue;
+      if(!Number.isFinite(event.timeSec) || event.timeSec>time)continue;
+      const targetId=event.targetId;
+      if(event.actionKind==='data_exfiltration') {
+        const link=upsert('to_controller',targetId,'exfil',event.timeSec);
+        if(link && event.dataTransfer) {
+          const transferKey=event.dataTransfer.datasetId || event.dataTransfer.dataset || targetId;
+          if(!link.transfers.some(t=>(t.datasetId||t.dataset||targetId)===transferKey))link.transfers.push(event.dataTransfer);
+        }
+      } else if(event.isProtectedRead) {
+        const link=upsert('to_controller',targetId,'data_read',event.timeSec);
+        if(link)link.hasDataRead=true;
+      }
+      if(Array.isArray(event.acquiredCredentials) && event.acquiredCredentials.length) {
+        const link=upsert('to_controller',targetId,'credential_source',event.timeSec);
+        if(link)for(const cred of event.acquiredCredentials)pushUnique(link.credentials,cred.label || cred.id);
+      }
+      const credSrc=event.credentialUsed?.sourceAssetId;
+      if(credSrc && event.sourceId && credSrc!==event.sourceId && credSrc!==targetId && (!assets.size || assets.has(credSrc))) {
+        const back=upsert('to_controller',credSrc,'credential_source',event.timeSec);
+        if(back)pushUnique(back.credentials,event.credentialUsed.label || event.credentialUsed.id);
+        const fwd=upsert('from_controller',targetId,'shared_credential',event.timeSec);
+        if(fwd){
+          pushUnique(fwd.sourceAssetIds,credSrc);
+          pushUnique(fwd.credentials,event.credentialUsed.label || event.credentialUsed.id);
+        }
+      }
+    }
+    return [...links.values()].sort((a,b)=>a.firstSec-b.firstSec || a.direction.localeCompare(b.direction) || a.assetId.localeCompare(b.assetId));
+  }
+  return {observed,create,at,lateralStatus,controllerLinks};
 });

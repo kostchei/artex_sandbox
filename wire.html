@@ -118,6 +118,13 @@
 
   <!-- HTML nodes layer for GPU accelerated icon masking and text -->
   <div id="nodes-layer"></div>
+  <div id="controller-bot" class="controller-bot" role="button" tabindex="0" aria-label="Shared bot workspace" hidden>
+    <span class="controller-bot-icon" aria-hidden="true"></span>
+    <span class="controller-bot-copy">
+      <span class="controller-bot-title">Controller Bot</span>
+      <span class="controller-bot-sub">Shared bot workspace</span>
+    </span>
+  </div>
   <div id="attackers-layer" aria-label="Active attackers"></div>
   <aside id="asset-details" aria-label="Selected asset details" aria-live="polite" tabindex="0"></aside>
 </main>
@@ -143,6 +150,7 @@ const {
 
 const svg = document.getElementById('wire-svg');
 const nodesLayer = document.getElementById('nodes-layer');
+const controllerBotEl = document.getElementById('controller-bot');
 const activityToggle = document.getElementById('activity-toggle');
 const runHud = document.getElementById('run-hud');
 const attackerButtons = document.querySelectorAll('[data-attacker]');
@@ -154,6 +162,8 @@ const modeButtons = document.querySelectorAll('.mode-btn');
 const clock = document.getElementById('model-clock');
 let currentNodes = new Map();
 let currentWires = new Map();
+let currentControllerWires = new Map();
+let controllerBotPos = { x: 720, y: 34 };
 let discoveryPlan;
 let discoveryStarted = false;
 
@@ -236,9 +246,11 @@ let estateOverview = { assetIds: new Set(), routeIds: new Set() };
 
 function layoutGraph(estate) {
   const w = Math.max(1440, document.getElementById('viewport').clientWidth);
-  const graphTop = 80;
+  const graphTop = 128;
 
   currentWires.clear();
+  currentControllerWires.clear();
+  if (controllerBotEl) controllerBotEl.hidden = true;
   nodesLayer.innerHTML = '';
   svg.innerHTML = `
     <defs>
@@ -383,10 +395,10 @@ function updateDiscoveredMap(time) {
   }
   const w = Math.max(1440,document.getElementById('viewport').clientWidth);
   const band = (w-100)/4;
-  let bottom=80;
+  let bottom=128;
   if (new URLSearchParams(location.search).get('capture') !== 'path') {
     for(let layer=0;layer<4;layer++) {
-      const lanes=[80,152];
+      const lanes=[128,200];
       const known=[...currentNodes.values()].filter(n=>n.layerIdx===layer&&!n.el.hidden)
         .sort((a,b)=>Number(!initial.has(a.id))-Number(!initial.has(b.id)) || discoveryPlan.assetTimes[a.id]-discoveryPlan.assetTimes[b.id] || a.id.localeCompare(b.id));
       known.forEach((node,index)=>{
@@ -405,6 +417,7 @@ function updateDiscoveredMap(time) {
     wire.path.style.display=edges.has(id)&&!wire.source.el.hidden&&!wire.target.el.hidden?'':'none';
     wire.path.setAttribute('d',wirePath(wire.source,wire.target));
   }
+  updateControllerSpace(time);
   if(changed)applyAssetSearch();
 }
 
@@ -434,10 +447,203 @@ function wirePath(source, target) {
   return `M ${x1} ${y1} L ${xm} ${ym} L ${x2} ${y2}`;
 }
 
+function controllerWirePath(node, ctrlPos, direction) {
+  const halfW = (controllerBotEl?.offsetWidth || 184) / 2;
+  const halfH = (controllerBotEl?.offsetHeight || 38) / 2;
+  let attachX = ctrlPos.x;
+  let attachY = ctrlPos.y + halfH + 3;
+  if (node.x < ctrlPos.x - halfW - 18) {
+    attachX = ctrlPos.x - halfW - 4;
+    attachY = ctrlPos.y + 4;
+  } else if (node.x > ctrlPos.x + halfW + 18) {
+    attachX = ctrlPos.x + halfW + 4;
+    attachY = ctrlPos.y + 4;
+  } else {
+    attachX = ctrlPos.x + Math.max(-halfW * 0.55, Math.min(halfW * 0.55, (node.x - ctrlPos.x) * 0.35));
+  }
+  const cpx = node.x + (attachX - node.x) * 0.26;
+  const cpy = attachY + Math.min(30, Math.max(8, (node.y - attachY) * 0.14));
+  const adx = cpx - node.x;
+  const ady = cpy - node.y;
+  const adist = Math.hypot(adx, ady) || 1;
+  const pad = Math.min(nodeHaloRadius(node) + (direction === 'from_controller' ? 4 : 1), adist * 0.45);
+  const assetEdge = { x: node.x + (adx / adist) * pad, y: node.y + (ady / adist) * pad };
+  const ctrlEdge = { x: attachX, y: attachY };
+  const start = direction === 'from_controller' ? ctrlEdge : assetEdge;
+  const end = direction === 'from_controller' ? assetEdge : ctrlEdge;
+  const q1x = (start.x + cpx) / 2;
+  const q1y = (start.y + cpy) / 2;
+  const q2x = (cpx + end.x) / 2;
+  const q2y = (cpy + end.y) / 2;
+  const mx = (q1x + q2x) / 2;
+  const my = (q1y + q2y) / 2;
+  return `M ${start.x} ${start.y} Q ${q1x} ${q1y} ${mx} ${my} Q ${q2x} ${q2y} ${end.x} ${end.y}`;
+}
+
+function animateControllerPulse(path) {
+  if (!path || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const pulse = document.createElementNS(ns, 'circle');
+  pulse.setAttribute('class', 'controller-packet');
+  pulse.setAttribute('r', '3.5');
+  const motion = document.createElementNS(ns, 'animateMotion');
+  motion.setAttribute('path', path.getAttribute('d'));
+  motion.setAttribute('dur', '520ms');
+  motion.setAttribute('begin', 'indefinite');
+  motion.addEventListener('endEvent', () => pulse.remove(), { once: true });
+  pulse.appendChild(motion);
+  svg.appendChild(pulse);
+  motion.beginElement();
+}
+
+function formatControllerDetails(links) {
+  const isArtex = attackerChoice === 'artex';
+  const lines = [
+    isArtex
+      ? 'Controller Bot · Shared ARTEX bot workspace'
+      : 'CrimeGang C2 · External command and control',
+    isArtex
+      ? 'Grey lines connect active credential/data sources and exfiltration back to this shared workspace.'
+      : 'Grey lines connect active credential/data sources and exfiltration back to CrimeGang C2.'
+  ];
+  const exfils = links.filter(l => l.kind === 'exfil');
+  const sources = links.filter(l => l.direction === 'to_controller' && l.kind !== 'exfil');
+  const dispatches = links.filter(l => l.direction === 'from_controller');
+  if (exfils.length) {
+    lines.push(isArtex ? '\nExfiltrated back to workspace:' : '\nExfiltrated back to CrimeGang C2:');
+    for (const l of exfils) {
+      const label = currentNodes.get(l.assetId)?.label || l.assetId;
+      const summary = l.transfers.map(t => `${t.dataset || label} (${describeVolume(t)} → ${t.destination || (isArtex ? 'Attacker workspace' : 'CrimeGang C2')})`).join('; ');
+      lines.push(`• ${label} → ${summary || 'Data exported'}`);
+    }
+  }
+  if (sources.length) {
+    lines.push('\nCollected from data & credential sources:');
+    for (const l of sources) {
+      const label = currentNodes.get(l.assetId)?.label || l.assetId;
+      const parts = [];
+      if (l.hasDataRead) parts.push('sensitive records read');
+      if (l.credentials.length) parts.push(`credentials: ${l.credentials.join(', ')}`);
+      lines.push(`• ${label} (${parts.join(' · ') || 'data source'})`);
+    }
+  }
+  if (dispatches.length) {
+    lines.push(isArtex ? '\nReused across branches from shared workspace:' : '\nReused across branches via CrimeGang C2:');
+    for (const l of dispatches) {
+      const targetLabel = currentNodes.get(l.assetId)?.label || l.assetId;
+      const srcLabels = l.sourceAssetIds.map(id => currentNodes.get(id)?.label || id).join(', ');
+      lines.push(`• ${targetLabel} ← ${l.credentials.join(', ')} (collected from ${srcLabels})`);
+    }
+  }
+  return lines.join('\n');
+}
+
+function updateControllerSpace(time, animateExfilAssetIds = null) {
+  if (!controllerBotEl || !run || typeof RunDiscovery?.controllerLinks !== 'function') return;
+  const rawLinks = RunDiscovery.controllerLinks(estate, run, time, discoveryStarted);
+  const links = rawLinks.filter(link => {
+    const node = currentNodes.get(link.assetId);
+    return node && !node.el.hidden;
+  });
+  const isPathCapture = new URLSearchParams(location.search).get('capture') === 'path';
+  const viewport = document.getElementById('viewport');
+  const w = isPathCapture ? Math.max(640, viewport.clientWidth) : Math.max(1440, viewport.clientWidth);
+  controllerBotPos = { x: w / 2, y: isPathCapture ? 26 : 34 };
+  controllerBotEl.style.left = `${controllerBotPos.x}px`;
+  controllerBotEl.style.top = `${controllerBotPos.y}px`;
+  if (!links.length) {
+    controllerBotEl.hidden = true;
+    controllerBotEl.classList.remove('has-exfil');
+    for (const wire of currentControllerWires.values()) wire.path.remove();
+    currentControllerWires.clear();
+    return;
+  }
+  const hasExfil = links.some(link => link.kind === 'exfil');
+  const isArtex = attackerChoice === 'artex';
+  controllerBotEl.hidden = false;
+  controllerBotEl.classList.toggle('has-exfil', hasExfil);
+  controllerBotEl.setAttribute('aria-label', isArtex ? 'Controller Bot · Shared bot workspace' : 'CrimeGang C2 · External command and control');
+  const iconEl = controllerBotEl.querySelector('.controller-bot-icon');
+  const iconType = isArtex ? 'bot' : 'c2';
+  if (iconEl.dataset.icon !== iconType) {
+    iconEl.dataset.icon = iconType;
+    iconEl.innerHTML = isArtex
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="4"/><path d="M12 2v4M1 11h3m16 0h3M8 16h8"/><circle cx="8.5" cy="11" r="1"/><circle cx="15.5" cy="11" r="1"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="2"/><path d="M12 13v8M8.5 14.5a5 5 0 0 1 0-7M15.5 7.5a5 5 0 0 1 0 7M5.5 17.5a9 9 0 0 1 0-13M18.5 4.5a9 9 0 0 1 0 13"/></svg>';
+  }
+  controllerBotEl.querySelector('.controller-bot-title').textContent = isArtex ? 'Controller Bot' : 'CrimeGang C2';
+  controllerBotEl.querySelector('.controller-bot-sub').textContent = hasExfil
+    ? (isArtex ? 'Shared workspace · Exfil received' : 'Operator C2 · Exfil received')
+    : (isArtex ? 'Shared bot workspace' : 'Operator C2');
+  controllerBotEl.title = formatControllerDetails(links);
+
+  const activeKeys = new Set(links.map(link => link.key));
+  for (const [key, wire] of currentControllerWires) {
+    if (!activeKeys.has(key)) {
+      wire.path.remove();
+      currentControllerWires.delete(key);
+    }
+  }
+  for (const link of links) {
+    const node = currentNodes.get(link.assetId);
+    let wire = currentControllerWires.get(link.key);
+    if (!wire) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      svg.appendChild(path);
+      wire = { key: link.key, assetId: link.assetId, direction: link.direction, kind: link.kind, path };
+      currentControllerWires.set(link.key, wire);
+    }
+    wire.kind = link.kind;
+    wire.direction = link.direction;
+    const classes = ['controller-wire'];
+    if (link.kind === 'exfil') classes.push('controller-exfil');
+    else if (link.kind === 'data_read') classes.push('controller-source', 'controller-read');
+    else if (link.kind === 'shared_credential') classes.push('controller-dispatch');
+    else classes.push('controller-source');
+    if (wire.path.classList.contains('revealed')) classes.push('revealed');
+    wire.path.setAttribute('class', classes.join(' '));
+    wire.path.dataset.kind = link.kind;
+    wire.path.dataset.assetId = link.assetId;
+    wire.path.dataset.direction = link.direction;
+    wire.path.setAttribute('d', controllerWirePath(node, controllerBotPos, link.direction));
+    if (animateExfilAssetIds && link.kind === 'exfil' && animateExfilAssetIds.has(link.assetId)) {
+      animateControllerPulse(wire.path);
+    }
+  }
+}
+
+function revealControllerWires(duration = 4000) {
+  for (const wire of currentControllerWires.values()) {
+    const revealId = (wire.revealId || 0) + 1;
+    wire.revealId = revealId;
+    wire.path.classList.add('revealed');
+    setTimeout(() => {
+      if (wire.revealId === revealId) wire.path.classList.remove('revealed');
+    }, duration);
+  }
+}
+
+if (controllerBotEl) {
+  const selectController = () => {
+    revealControllerWires(4000);
+    document.getElementById('asset-details').textContent = controllerBotEl.title;
+  };
+  controllerBotEl.addEventListener('click', selectController);
+  controllerBotEl.addEventListener('focus', selectController);
+  controllerBotEl.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectController(); }
+  });
+}
+
 function refreshNodeWires(node) {
   for (const wire of currentWires.values()) {
     if (wire.source === node || wire.target === node) {
       wire.path.setAttribute('d', wirePath(wire.source, wire.target));
+    }
+  }
+  for (const wire of currentControllerWires.values()) {
+    if (wire.assetId === node.id) {
+      wire.path.setAttribute('d', controllerWirePath(node, controllerBotPos, wire.direction));
     }
   }
 }
@@ -476,6 +682,15 @@ function createWire(source, target, relationship) {
 function revealNodeWires(node, duration = 1200) {
   for (const wire of currentWires.values()) {
     if (wire.source.id !== node.id && wire.target.id !== node.id) continue;
+    const revealId = (wire.revealId || 0) + 1;
+    wire.revealId = revealId;
+    wire.path.classList.add('revealed');
+    setTimeout(() => {
+      if (wire.revealId === revealId) wire.path.classList.remove('revealed');
+    }, duration);
+  }
+  for (const wire of currentControllerWires.values()) {
+    if (wire.assetId !== node.id) continue;
     const revealId = (wire.revealId || 0) + 1;
     wire.revealId = revealId;
     wire.path.classList.add('revealed');
@@ -814,10 +1029,17 @@ function showTime(time) {
 function renderPhase(phase, animate = false) {
   discoveryStarted=true;
   updateDiscoveredMap(phase.time);
+  const exfilAssetIds = new Set();
   for (const event of [...phase.events].sort((a, b) => run.causalEvents ? a.sequence - b.sequence : Number(!a.control) - Number(!b.control))) {
     if (event.control) renderControl(event);
-    else renderEvent(event, phase.time, animate);
+    else {
+      renderEvent(event, phase.time, animate);
+      if (animate && event.outcome === 'succeeded' && event.actionKind === 'data_exfiltration') {
+        exfilAssetIds.add(event.targetId);
+      }
+    }
   }
+  updateControllerSpace(phase.time, exfilAssetIds.size ? exfilAssetIds : null);
   renderSocTickets();
   renderRunEvidence(phase.time);
 }

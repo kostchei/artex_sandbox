@@ -69,4 +69,31 @@ for(let seed=1;seed<=15;seed++) {
   }
   assert.equal(JSON.stringify(scenario),before);
 }
-console.log('PASS discovery: external start, timed growth, failed probes, queued/in-flight containment, no policy/unused leaks, immutable model and 360 run views');
+// Shared controller workspace links derive strictly from observed source/exfil events.
+const ctrlEstate={assets:[asset('edge-a',true),asset('edge-dead',true),asset('app-a'),asset('db-a')]};
+const ctrlRun={events:[
+  {targetId:'edge-dead',outcome:'succeeded',startSec:0,timeSec:5,grantedCapability:'account_session'},
+  {targetId:'edge-a',outcome:'succeeded',startSec:0,timeSec:10,acquiredCredentials:[{id:'c1',label:'Log token'}]},
+  {sourceId:'edge-a',targetId:'app-a',outcome:'succeeded',startSec:10,timeSec:20,credentialUsed:{id:'c1',label:'Log token',sourceAssetId:'edge-a'}},
+  {sourceId:'app-a',targetId:'db-a',outcome:'succeeded',startSec:20,timeSec:30,isProtectedRead:true,
+    credentialUsed:{id:'c1',label:'Log token',sourceAssetId:'edge-a'}},
+  {sourceId:'db-a',targetId:'db-a',outcome:'succeeded',startSec:30,timeSec:40,actionKind:'data_exfiltration',
+    dataTransfer:{datasetId:'ds1',dataset:'Customer DB',records:120,bytes:4096,destination:'Attacker-controlled workspace'}}
+]};
+assert.deepEqual(d.controllerLinks(ctrlEstate,ctrlRun,40,false),[],'No controller links before run starts');
+assert.deepEqual(d.controllerLinks(ctrlEstate,ctrlRun,5,true),[],'Dead-end edge hit without data/creds creates no controller link');
+const at10=d.controllerLinks(ctrlEstate,ctrlRun,10,true);
+assert.deepEqual(at10.map(l=>[l.assetId,l.direction,l.kind]),[['edge-a','to_controller','credential_source']]);
+const at30=d.controllerLinks(ctrlEstate,ctrlRun,30,true);
+assert.deepEqual(at30.map(l=>[l.assetId,l.direction,l.kind]),[
+  ['edge-a','to_controller','credential_source'],
+  ['db-a','from_controller','shared_credential'],
+  ['db-a','to_controller','data_read']
+],'Cross-branch credential use links from controller while sensitive read links back');
+const at40=d.controllerLinks(ctrlEstate,ctrlRun,40,true);
+assert.deepEqual(at40.map(l=>[l.assetId,l.direction,l.kind]),[
+  ['edge-a','to_controller','credential_source'],
+  ['db-a','from_controller','shared_credential'],
+  ['db-a','to_controller','exfil']
+],'Completed export upgrades the data store return link to exfil without duplicating it');
+console.log('PASS discovery: external start, timed growth, failed probes, queued/in-flight containment, no policy/unused leaks, controller links, immutable model and 360 run views');
