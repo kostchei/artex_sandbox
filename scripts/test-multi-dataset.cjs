@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const engine = require('../js/wire-engine');
 
 function fixture(unknown = false) {
-  const estate = engine.generateEstate({seed:1, generationMode:'authored_walkthrough'});
+  const estate = engine.generateEstate({seed:1, generationMode:'authored_walkthrough', preferredIngress:'ivanti-connect'});
   for (const asset of estate.assets) asset.egress = {responseExportAllowed:true, cloudUploadAllowed:true};
   const first = estate.datasets.find(dataset => dataset.ownerAssetId === 'db-rds-1');
   estate.datasets.push({...structuredClone(first), id:'second-readable', records:unknown ? null : 333, bytes:333000},

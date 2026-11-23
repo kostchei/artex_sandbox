@@ -7,7 +7,7 @@ const run=(estate,actor='artex',mode='baseline',options={})=>e.simulateLegacyWir
 // Hive first has an account session through the Windows branch, then obtains
 // execution through a different foothold. Retry outgoing execution routes and
 // attribute their containment scope to the execution-owning session.
-const hive=run(e.generateEstate({seed:42,seedExercise:true}),'hive');
+const hive=run(e.generateEstate({seed:42,seedExercise:true,preferredIngress:'forti-vpn'}),'hive');
 const account=success(hive).find(event=>event.targetId==='app-engine-2'&&event.grantedCapability==='account_session');
 const execution=success(hive).find(event=>event.targetId==='app-engine-2'&&event.grantedCapability==='app_exec');
 const read=success(hive).find(event=>event.targetId==='redis-debian-1'&&event.isProtectedRead);

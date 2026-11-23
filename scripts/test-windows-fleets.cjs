@@ -131,7 +131,7 @@ for(let seed=1;seed<=50;seed++) {
   assert(fleets.length>=2&&fleets.length<=3);
   for(const fleet of fleets) {assert(fleet.endpointCount>=12&&fleet.endpointCount<=80);fleetSizes.add(fleet.endpointCount);}
   assert(estate.relationships.some(r=>r.sourceId.startsWith('windows-fleet-')&&!r.targetId.startsWith('windows-')),'Workforce uses actual estate applications');
-  for(const credential of estate.credentials.filter(c=>c.provenance==='synthetic_deployment_assumption')) {
+  for(const credential of estate.credentials.filter(c=>c.provenance==='synthetic_deployment_assumption'&&(c.sourceAssetId?.startsWith('windows-')||c.targetAssetIds?.some(id=>id.startsWith('windows-'))))) {
     kinds.add(credential.kind);if(credential.revoked)statuses.add('revoked');if(credential.expired)statuses.add('expired');
     if(credential.mfaRequired)statuses.add('mfa');
   }
