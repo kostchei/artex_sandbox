@@ -6,7 +6,7 @@ The intentional Demo-Ready route uses F5 BIG-IP 16.1.0, WSO2 API Manager 3.2.0, 
 
 ## Layer 1 appliance pool
 
-Each estate contains five to seven of these families. **New Infra** changes the selection. Demo-Ready reserves a slot for BIG-IP so its intentional path remains available. Mixed assigns the selected primary appliance finding alongside the diagnostics opening and can add a third edge finding. An appliance without an assigned finding shows its product reference in the tooltip. All eleven CVEs appear in the CISA KEV catalog. [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
+Each focused estate selects 1–2 perimeter edge gateway appliances (anchored around the selected catalog example) paired with a coherent company stack profile (`VENDOR_PROFILES` — single WAF, single IdP, single SIEM/SOC console, single data platform, and single source repository), replacing the legacy five-to-seven mixed perimeter pool. **New Infra** draws a new seeded stack and archetype slice (~13–23 assets for focused archetypes; broader cross-domain layout for `full-enterprise`). All perimeter KEV mappings below remain validated against CISA/NVD advisories. [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
 
 | Appliance family | Advisory reference |
 | --- | --- |
