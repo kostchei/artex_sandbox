@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const engine = require('../js/wire-engine');
 
 function fixture(unknown = false) {
-  const estate = engine.generateEstate({seed:1, generationMode:'authored_walkthrough', preferredIngress:'ivanti-connect'});
+  const estate = engine.generateEstate({seed:2, generationMode:'authored_walkthrough', preferredIngress:'ivanti-connect'});
   for (const asset of estate.assets) asset.egress = {responseExportAllowed:true, cloudUploadAllowed:true};
   const first = estate.datasets.find(dataset => dataset.ownerAssetId === 'db-rds-1');
   estate.datasets.push({...structuredClone(first), id:'second-readable', records:unknown ? null : 333, bytes:333000},
@@ -17,10 +17,10 @@ for (const actor of ['artex', 'lockbit']) {
     const run = engine.simulateWireRun(estate, 'baseline', actor);
     const read = run.events.find(event => event.targetId === 'db-rds-1' && event.isProtectedRead);
     assert.equal(read.dataFound.datasets.length, 3, 'All readable datasets retained; unreadable data excluded');
-    assert.equal(read.dataFound.records, unknown ? null : 3880);
-    assert.equal(read.dataFound.knownRecords, unknown ? 3547 : 3880);
+    assert.equal(read.dataFound.records, unknown ? null : 3700);
+    assert.equal(read.dataFound.knownRecords, unknown ? 3367 : 3700);
     assert.equal(read.dataFound.unknownRecordCounts, unknown ? 1 : 0);
-    assert.equal(read.dataFound.bytes, 3955888);
+    assert.equal(read.dataFound.bytes, 3771568);
     const exports = run.events.filter(event => event.targetId === read.targetId && event.actionKind === 'data_exfiltration' && event.outcome === 'succeeded');
     assert.equal(exports.length, 2, 'Each read/exportable dataset exported exactly once');
     assert.deepEqual(exports.map(event => event.dataTransfer.datasetId).sort(), ['dataset-db-rds-1', 'second-readable']);

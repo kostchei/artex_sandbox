@@ -603,7 +603,15 @@
       description: 'Remote access, user/service identities, workstation/server access and internal data.',
       requiredRelationships: ['remote-access-to-identity', 'endpoint-to-management', 'management-to-fileserver', 'fileserver-to-data'],
       defensiveVariations: ['identity_restrictions', 'endpoint_telemetry', 'management_isolation'],
-      preferredIngressGroups: ['forti-vpn', 'cisco-asa', 'checkpoint-quantum'],
+      preferredIngressGroups: ['forti-vpn', 'cisco-asa', 'checkpoint-quantum', 'sonicwall-sma', 'pan-globalprotect'],
+      allowedGroups: [
+        'forti-vpn', 'cisco-asa', 'checkpoint-quantum', 'sonicwall-sma', 'pan-globalprotect',
+        'support-diagnostics', 'external-misconfig',
+        'iam-idp', 'ad-identity', 'ivanti-epm', 'sentry-auth', 'threat-det', 'staging-status',
+        'weblogic', 'forti-ems', 'vuln-scan',
+        'mssql-db', 'db-rds'
+      ],
+      includeWindowsEstate: true,
       layerFocusGroups: [['forti-vpn', 'windows-desktop', 'windows-rdp'], ['ad-identity', 'iam-idp', 'ivanti-epm', 'windows-management'], ['weblogic', 'forti-ems', 'windows-file-server'], ['mssql-db', 'db-rds', 'windows-records']],
       defaultWalkthroughId: 'walkthrough-enterprise-identity'
     },
@@ -613,8 +621,16 @@
       description: 'Public application, middleware, application identity and datastore permissions.',
       requiredRelationships: ['edge-to-api-gateway', 'api-gateway-to-app-middleware', 'app-middleware-to-datastore'],
       defensiveVariations: ['waf_placement', 'exposed_origin', 'application_telemetry', 'least_privilege'],
-      preferredIngressGroups: ['f5-gateway', 'pan-globalprotect', 'apache-edge', 'citrix-adc'],
-      layerFocusGroups: [['f5-gateway', 'pan-globalprotect', 'apache-edge'], ['cust-api', 'waf-proxy', 'wso2-api'], ['app-engine', 'spring-svc', 'log4j-svc', 'moveit-sftp'], ['db-rds', 'lake-cust', 'nosql-doc']],
+      preferredIngressGroups: ['f5-gateway', 'pan-globalprotect', 'citrix-adc', 'kemp-loadmaster', 'ivanti-connect'],
+      allowedGroups: [
+        'f5-gateway', 'pan-globalprotect', 'citrix-adc', 'kemp-loadmaster', 'ivanti-connect',
+        'cloudflare-edge', 'apache-edge', 'support-diagnostics', 'external-misconfig',
+        'cust-api', 'partner-api', 'waf-proxy', 'wso2-api', 'threat-det', 'staging-status',
+        'app-engine', 'spring-svc', 'moveit-sftp', 'k8s-workload',
+        'db-rds', 'lake-cust', 'nosql-doc'
+      ],
+      includeWindowsEstate: false,
+      layerFocusGroups: [['f5-gateway', 'pan-globalprotect', 'cloudflare-edge'], ['cust-api', 'waf-proxy', 'partner-api'], ['app-engine', 'spring-svc', 'k8s-workload', 'moveit-sftp'], ['db-rds', 'lake-cust', 'nosql-doc']],
       defaultWalkthroughId: 'walkthrough-public-web'
     },
     'cloud-saas': {
@@ -623,8 +639,16 @@
       description: 'Tenant identities, role grants, API permissions and cloud datasets.',
       requiredRelationships: ['cloud-ingress-to-tenant-idp', 'tenant-idp-to-saas-service', 'saas-service-to-cloud-lake'],
       defensiveVariations: ['audit_coverage', 'session_controls', 'credential_scope', 'direct_data_access'],
-      preferredIngressGroups: ['public-s3', 'public-blob', 'sophos-firewall', 'ivanti-connect'],
-      layerFocusGroups: [['public-s3', 'public-blob', 'ivanti-connect', 'sophos-firewall'], ['iam-idp', 'exchange', 'cust-api'], ['confluence-admin', 'confluence-node', 'iot-hub', 'ai-core'], ['lake-ops', 'lake-cust', 'litellm-db']],
+      preferredIngressGroups: ['ivanti-connect', 'sophos-firewall', 'pan-globalprotect', 'zyxel-atp', 'citrix-adc'],
+      allowedGroups: [
+        'ivanti-connect', 'sophos-firewall', 'pan-globalprotect', 'zyxel-atp', 'citrix-adc',
+        'public-s3', 'public-blob', 'support-diagnostics', 'external-misconfig',
+        'iam-idp', 'aws-iam-broker', 'exchange', 'cust-api', 'threat-det', 'staging-status',
+        'ai-core', 'confluence-admin', 'confluence-node', 'iot-hub',
+        'lake-ops', 'databricks-lake', 'litellm-db', 'lake-cust', 'mssql-db'
+      ],
+      includeWindowsEstate: false,
+      layerFocusGroups: [['public-s3', 'public-blob', 'ivanti-connect', 'sophos-firewall'], ['iam-idp', 'aws-iam-broker', 'exchange', 'cust-api'], ['ai-core', 'confluence-admin', 'confluence-node', 'iot-hub'], ['lake-ops', 'databricks-lake', 'litellm-db']],
       defaultWalkthroughId: 'walkthrough-cloud-saas'
     },
     'cicd-secrets': {
@@ -633,11 +657,59 @@
       description: 'Repository, runner, service identity, artifact/configuration store and deployment target.',
       requiredRelationships: ['repo-or-edge-to-idp-or-vault', 'idp-to-cicd-runner', 'cicd-runner-to-deployment-datastore'],
       defensiveVariations: ['secret_handling', 'runner_isolation', 'token_scope', 'deployment_authorization'],
-      preferredIngressGroups: ['public-gitlab', 'public-bitbucket', 'f5-gateway', 'ivanti-connect'],
-      layerFocusGroups: [['public-gitlab', 'public-bitbucket', 'f5-gateway'], ['iam-idp', 'vault-creds', 'cust-api'], ['cicd-runner', 'comp-registry', 'vuln-scan', 'activemq'], ['db-rds', 'redis-debian', 'lake-cust']],
+      preferredIngressGroups: ['f5-gateway', 'ivanti-connect', 'pan-globalprotect', 'checkpoint-quantum', 'kemp-loadmaster'],
+      allowedGroups: [
+        'f5-gateway', 'ivanti-connect', 'pan-globalprotect', 'checkpoint-quantum', 'kemp-loadmaster',
+        'github-enterprise', 'public-gitlab', 'public-bitbucket', 'support-diagnostics', 'external-misconfig',
+        'iam-idp', 'vault-creds', 'aws-iam-broker', 'cust-api', 'threat-det', 'staging-status',
+        'cicd-runner', 'comp-registry', 'k8s-workload', 'activemq', 'vuln-scan',
+        'db-rds', 'redis-debian', 'databricks-lake'
+      ],
+      includeWindowsEstate: false,
+      layerFocusGroups: [['github-enterprise', 'public-gitlab', 'f5-gateway'], ['iam-idp', 'vault-creds', 'aws-iam-broker'], ['cicd-runner', 'comp-registry', 'k8s-workload', 'activemq'], ['db-rds', 'redis-debian', 'databricks-lake']],
       defaultWalkthroughId: 'walkthrough-cicd-secrets'
     }
   };
+
+  // Vendor-coherent company stack profiles (W1: prevent Frankenstein perimeters).
+  const VENDOR_PROFILES = [
+    {
+      id: 'aws-cloudflare-okta',
+      label: 'AWS · Cloudflare · Okta · Splunk',
+      wafVariantIdx: 0,
+      idpVariantIdx: 1,
+      siemVariantIdx: 0,
+      dataLakeVariantIdx: 0,
+      repoGroup: 'github-enterprise'
+    },
+    {
+      id: 'azure-entra-elastic',
+      label: 'Azure · F5 WAF · Entra ID · Elastic',
+      wafVariantIdx: 2,
+      idpVariantIdx: 0,
+      siemVariantIdx: 1,
+      dataLakeVariantIdx: 1,
+      repoGroup: 'public-gitlab'
+    },
+    {
+      id: 'hybrid-aws-keycloak-sentinel',
+      label: 'Hybrid AWS · AWS WAF · Keycloak · Sentinel',
+      wafVariantIdx: 1,
+      idpVariantIdx: 2,
+      siemVariantIdx: 2,
+      dataLakeVariantIdx: 0,
+      repoGroup: 'github-enterprise'
+    },
+    {
+      id: 'regulated-forti-workspace-wazuh',
+      label: 'Regulated Enterprise · FortiWeb · Workspace ONE · Wazuh',
+      wafVariantIdx: 3,
+      idpVariantIdx: 3,
+      siemVariantIdx: 3,
+      dataLakeVariantIdx: 2,
+      repoGroup: 'public-bitbucket'
+    }
+  ];
 
   // Concise attack descriptions based on the linked vulnerability records.
   const CVE_ATTACK_DESCRIPTIONS = {
@@ -863,36 +935,38 @@
       xBand: [0.08, 0.22],
       clusters: [
         {
-          name: 'AWS Cloud Perimeter',
+          name: 'AWS & Edge Perimeter',
           targets: [
-            { id: 'public-s3', icon: 'data.png', interfaces: ['storage-s3', 'https'], attackTechnique: 'T1530', attackDescription: 'Data from Cloud Storage', publicExposure: 'S3 bucket permits anonymous public read; the contents are not assumed to contain credentials.', variants: ['Amazon S3 · Bucket'] },
-            { id: 'ivanti-connect', icon: 'remote-access.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2023-46805'], variants: ['Ivanti Connect Secure VPN'] },
-            { id: 'kemp-loadmaster', icon: 'network.png', interfaces: ['https'], kevByVariant: ['CVE-2024-1212'], variants: ['Progress Kemp LoadMaster Management Interface'] },
-            { id: 'f5-gateway', icon: 'network.png', interfaces: ['https'], kevByVariant: ['CVE-2022-1388'], variants: ['F5 BIG-IP Management Interface'] },
-            { id: 'forti-vpn', icon: 'remote-access.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2018-13379'], variants: ['Fortinet FortiGate SSL VPN'] },
-            { id: 'cisco-asa', icon: 'network.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2020-3452'], variants: ['Cisco ASA Firewall'] }
+            { id: 'public-s3', category: 'data', icon: 'data.png', interfaces: ['storage-s3', 'https'], attackTechnique: 'T1530', attackDescription: 'Data from Cloud Storage', publicExposure: 'S3 bucket permits anonymous public read; the contents are not assumed to contain credentials.', products: ['Amazon S3'], variants: ['Public Cloud Storage Bucket'] },
+            { id: 'cloudflare-edge', category: 'edge', icon: 'network.png', interfaces: ['https', 'api-https'], products: ['Cloudflare / Envoy API Edge'], variants: ['Cloudflare / Envoy API Edge'] },
+            { id: 'ivanti-connect', category: 'edge', icon: 'remote-access.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2023-46805'], variants: ['Corporate Remote Access Gateway (Ivanti)'] },
+            { id: 'kemp-loadmaster', category: 'edge', icon: 'network.png', interfaces: ['https'], kevByVariant: ['CVE-2024-1212'], variants: ['Application Load Balancer (Kemp)'] },
+            { id: 'f5-gateway', category: 'edge', icon: 'network.png', interfaces: ['https'], kevByVariant: ['CVE-2022-1388'], variants: ['Public Application Delivery Edge (F5 BIG-IP)'] },
+            { id: 'forti-vpn', category: 'edge', icon: 'remote-access.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2018-13379'], variants: ['Branch & Workforce SSL VPN (FortiGate)'] },
+            { id: 'cisco-asa', category: 'edge', icon: 'network.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2020-3452'], variants: ['Enterprise Perimeter Firewall (Cisco ASA)'] }
           ]
         },
         {
-          name: 'Azure Enterprise',
+          name: 'Azure & Hybrid Perimeter',
           targets: [
-            { id: 'public-blob', icon: 'data.png', interfaces: ['storage-s3', 'https'], attackTechnique: 'T1530', attackDescription: 'Data from Cloud Storage', publicExposure: 'Azure Blob container permits anonymous public read; the contents are not assumed to contain credentials.', variants: ['Azure Blob Storage · Container'] },
-            { id: 'pan-globalprotect', icon: 'network.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2024-3400'], variants: ['PAN-OS GlobalProtect Gateway'] },
-            { id: 'sonicwall-sma', icon: 'remote-access.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2021-20016'], variants: ['SonicWall SMA 100'] },
-            { id: 'sophos-firewall', icon: 'network.png', interfaces: ['https'], kevByVariant: ['CVE-2022-1040'], variants: ['Sophos Firewall'] }
+            { id: 'public-blob', category: 'data', icon: 'data.png', interfaces: ['storage-s3', 'https'], attackTechnique: 'T1530', attackDescription: 'Data from Cloud Storage', publicExposure: 'Azure Blob container permits anonymous public read; the contents are not assumed to contain credentials.', products: ['Azure Blob Storage'], variants: ['Shared Blob Storage Container'] },
+            { id: 'pan-globalprotect', category: 'edge', icon: 'network.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2024-3400'], variants: ['GlobalProtect Edge Firewall (PAN-OS)'] },
+            { id: 'sonicwall-sma', category: 'edge', icon: 'remote-access.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2021-20016'], variants: ['Partner Remote Access Portal (SonicWall)'] },
+            { id: 'sophos-firewall', category: 'edge', icon: 'network.png', interfaces: ['https'], kevByVariant: ['CVE-2022-1040'], variants: ['Regional Office Edge Firewall (Sophos)'] }
           ]
         },
         {
-          name: 'GCP & Partners',
+          name: 'Source Repos & Partners',
           targets: [
-            { id: 'public-gitlab', icon: 'code.png', interfaces: ['repo-http', 'https'], attackTechnique: 'T1593.003', attackDescription: 'Search public code repositories', publicExposure: 'GitLab project is publicly readable contrary to its intended access policy.', variants: ['GitLab · Project'] },
-            { id: 'public-bitbucket', icon: 'code.png', interfaces: ['repo-http', 'https'], attackTechnique: 'T1593.003', attackDescription: 'Search public code repositories', publicExposure: 'Bitbucket repository is publicly readable contrary to its intended access policy.', variants: ['Bitbucket · Repository'] },
-            { id: 'citrix-adc', icon: 'server-infrastructure.png', interfaces: ['https'], kevByVariant: ['CVE-2023-3519'], variants: ['Citrix NetScaler ADC Gateway'] },
-            { id: 'zyxel-atp', icon: 'network.png', interfaces: ['vpn'], kevByVariant: ['CVE-2023-28771'], variants: ['Zyxel ATP Firewall'] },
-            { id: 'checkpoint-quantum', icon: 'remote-access.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2024-24919'], variants: ['Check Point Quantum Gateway'] },
-            { id: 'apache-edge', icon: 'server-infrastructure.png', interfaces: ['https'], kevByVariant: ['CVE-2021-42013'], variants: ['Apache HTTP Server 2.4.50 Edge'] },
-            { id: 'support-diagnostics', preset: 'mixed', icon: 'configuration.png', interfaces: ['https'], variants: ['Support Diagnostics Portal'] },
-            { id: 'external-misconfig', preset: 'mixed', icon: 'configuration.png', variants: ['External service'] }
+            { id: 'github-enterprise', category: 'api', icon: 'code.png', interfaces: ['repo-http', 'https'], attackTechnique: 'T1593.003', attackDescription: 'Search public code repositories', publicExposure: 'GitHub Enterprise repository is publicly readable contrary to its intended access policy.', products: ['GitHub Enterprise'], variants: ['Engineering Source Repositories (GitHub)'] },
+            { id: 'public-gitlab', category: 'api', icon: 'code.png', interfaces: ['repo-http', 'https'], attackTechnique: 'T1593.003', attackDescription: 'Search public code repositories', publicExposure: 'GitLab project is publicly readable contrary to its intended access policy.', products: ['GitLab'], variants: ['Platform Source Repositories (GitLab)'] },
+            { id: 'public-bitbucket', category: 'api', icon: 'code.png', interfaces: ['repo-http', 'https'], attackTechnique: 'T1593.003', attackDescription: 'Search public code repositories', publicExposure: 'Bitbucket repository is publicly readable contrary to its intended access policy.', products: ['Bitbucket'], variants: ['Legacy Source Repositories (Bitbucket)'] },
+            { id: 'citrix-adc', category: 'edge', icon: 'server-infrastructure.png', interfaces: ['https'], kevByVariant: ['CVE-2023-3519'], variants: ['External Application Gateway (NetScaler ADC)'] },
+            { id: 'zyxel-atp', category: 'edge', icon: 'network.png', interfaces: ['vpn'], kevByVariant: ['CVE-2023-28771'], variants: ['Site-to-Site VPN Concentrator (Zyxel)'] },
+            { id: 'checkpoint-quantum', category: 'edge', icon: 'remote-access.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2024-24919'], variants: ['Remote Access Security Gateway (Check Point)'] },
+            { id: 'apache-edge', category: 'edge', icon: 'server-infrastructure.png', interfaces: ['https'], legacyDebt: true, kevByVariant: ['CVE-2021-42013'], variants: ['Legacy Reverse Proxy (Apache HTTPD)'] },
+            { id: 'support-diagnostics', category: 'edge', preset: 'mixed', icon: 'configuration.png', interfaces: ['https'], variants: ['Support Diagnostics Portal'] },
+            { id: 'external-misconfig', category: 'edge', preset: 'mixed', icon: 'configuration.png', variants: ['External Service'] }
           ]
         }
       ]
@@ -904,28 +978,29 @@
         {
           name: 'API Gateways',
           targets: [
-            { id: 'cust-api', icon: 'api.png', interfaces: ['api-https', 'https'], kevByVariant: ['CVE-2022-29464', 'CVE-2022-29464', 'CVE-2022-29464'], variants: ['WSO2 Customer API GW #01', 'WSO2 Customer API GW #02', 'WSO2 Customer API GW #03'] },
-            { id: 'partner-api', icon: 'api.png', interfaces: ['api-https', 'https'], kevByVariant: ['CVE-2022-29464', 'CVE-2022-29464', 'CVE-2022-29464'], variants: ['WSO2 Partner API Gateway', 'WSO2 B2B Webhook Gateway', 'WSO2 Partner Sync Gateway'] },
-            { id: 'waf-proxy', icon: 'server-infrastructure.png', interfaces: ['https'], isSecurity: true, productPool: true, vulnerabilityChance: 0.25, kevByVariant: ['CVE-2023-46747', 'CVE-2025-64446', 'CVE-2023-3519', 'CVE-2018-5412'], variants: ['F5 BIG-IP Advanced WAF', 'Fortinet FortiWeb WAF', 'Citrix NetScaler WAF + Gateway', 'Imperva SecureSphere WAF'] },
-            { id: 'wso2-api', icon: 'api.png', interfaces: ['api-https', 'https'], kevByVariant: ['CVE-2022-29464'], variants: ['WSO2 API Manager'] },
-            { id: 'exchange', icon: 'server-infrastructure.png', interfaces: ['https'], kevByVariant: ['CVE-2021-26855'], variants: ['Microsoft Exchange Server'] },
-            { id: 'staging-status', preset: 'mixed', icon: 'api.png', interfaces: ['api-https'], variants: ['Staging Status API'] }
+            { id: 'cust-api', category: 'api', icon: 'api.png', interfaces: ['api-https', 'https'], maxInstances: 2, kevByVariant: ['CVE-2022-29464', null, null], products: ['WSO2 API Manager', 'Kong API Gateway', 'AWS API Gateway'], variants: ['Customer Payments API', 'Checkout API Gateway', 'Account Profile API'] },
+            { id: 'partner-api', category: 'api', icon: 'api.png', interfaces: ['api-https', 'https'], maxInstances: 1, kevByVariant: ['CVE-2022-29464', null, null], products: ['WSO2 API Manager', 'Kong API Gateway', 'Envoy API Edge'], variants: ['Partner Webhook Gateway', 'B2B Partner API Gateway', 'Supplier Sync Gateway'] },
+            { id: 'waf-proxy', category: 'edge', icon: 'server-infrastructure.png', interfaces: ['https'], isSecurity: true, productPool: true, maxInstances: 1, vulnerabilityChance: 0.25, kevByVariant: [null, null, 'CVE-2023-46747', 'CVE-2025-64446', 'CVE-2023-3519', 'CVE-2018-5412'], products: ['Cloudflare Edge WAF', 'AWS WAF / ALB', 'F5 BIG-IP Advanced WAF', 'Fortinet FortiWeb WAF', 'Citrix NetScaler WAF', 'Imperva SecureSphere WAF'], variants: ['Perimeter Edge WAF (Cloudflare)', 'Cloud Edge WAF (AWS ALB)', 'Perimeter WAF (F5 BIG-IP)', 'Edge Web Filter (FortiWeb)', 'Application Delivery WAF (NetScaler)', 'Legacy Web WAF (Imperva)'] },
+            { id: 'wso2-api', category: 'api', icon: 'api.png', interfaces: ['api-https', 'https'], maxInstances: 1, kevByVariant: ['CVE-2022-29464'], variants: ['Partner Integrations API'] },
+            { id: 'exchange', category: 'api', icon: 'server-infrastructure.png', interfaces: ['https'], legacyDebt: true, kevByVariant: ['CVE-2021-26855'], variants: ['Enterprise Mail & Calendar Gateway'] },
+            { id: 'staging-status', category: 'api', preset: 'mixed', icon: 'api.png', interfaces: ['api-https'], variants: ['Staging Status API'] }
           ]
         },
         {
           name: 'Identity & Access',
           targets: [
-            { id: 'iam-idp', icon: 'identity.png', interfaces: ['https'], supportsSpray: true, productPool: true, vulnerabilityChance: 0.25, kevByVariant: ['CVE-2022-22954', 'CVE-2018-8340', 'CVE-2021-3827', null], variants: ['VMware Workspace ONE Access IdP', 'Microsoft AD FS IdP', 'Red Hat Keycloak IdP', 'Okta Identity Cloud'] },
-            { id: 'vault-creds', icon: 'configuration.png', interfaces: ['https', 'api-https'], isSecurity: true, variants: ['HashiCorp Vault Secrets Server'] },
-            { id: 'sentry-auth', icon: 'endpoint.png', interfaces: ['https'], supportsSpray: true, kevByVariant: ['CVE-2023-38035', 'CVE-2023-38035'], variants: ['Ivanti Sentry GW 01', 'Ivanti Sentry GW 02'] },
-            { id: 'ad-identity', icon: 'identity.png', interfaces: ['ad-rpc', 'https'], supportsSpray: true, kevByVariant: ['CVE-2022-26923'], variants: ['Active Directory Domain Controller'] },
-            { id: 'ivanti-epm', icon: 'endpoint.png', interfaces: ['https'], kevByVariant: ['CVE-2024-29824'], variants: ['Ivanti Endpoint Manager Core'] }
+            { id: 'iam-idp', category: 'identity', icon: 'identity.png', interfaces: ['https'], supportsSpray: true, productPool: true, maxInstances: 1, vulnerabilityChance: 0.25, kevByVariant: [null, null, 'CVE-2021-3827', 'CVE-2022-22954', 'CVE-2018-8340'], products: ['Microsoft Entra ID', 'Okta Identity Cloud', 'Red Hat Keycloak', 'VMware Workspace ONE Access', 'Microsoft AD FS'], variants: ['Corporate Identity Provider (Entra ID)', 'Workforce SSO Broker (Okta)', 'Federated Access IdP (Keycloak)', 'Workspace Access Portal (VMware)', 'Legacy Federation Service (AD FS)'] },
+            { id: 'aws-iam-broker', category: 'identity', icon: 'identity.png', interfaces: ['https', 'api-https'], products: ['AWS IAM Role Broker'], variants: ['Cloud IAM Role Broker'] },
+            { id: 'vault-creds', category: 'identity', icon: 'configuration.png', interfaces: ['https', 'api-https'], isSecurity: true, products: ['HashiCorp Vault'], variants: ['Enterprise Secrets Vault (HashiCorp)'] },
+            { id: 'sentry-auth', category: 'identity', icon: 'endpoint.png', interfaces: ['https'], supportsSpray: true, maxInstances: 1, kevByVariant: ['CVE-2023-38035', 'CVE-2023-38035'], variants: ['Mobile Device Auth Relay', 'Partner MDM Auth Gateway'] },
+            { id: 'ad-identity', category: 'identity', icon: 'identity.png', interfaces: ['ad-rpc', 'https'], supportsSpray: true, legacyDebt: true, kevByVariant: ['CVE-2022-26923'], variants: ['Corporate Active Directory DC'] },
+            { id: 'ivanti-epm', category: 'endpoint', icon: 'endpoint.png', interfaces: ['https'], kevByVariant: ['CVE-2024-29824'], variants: ['Endpoint Management Core'] }
           ]
         },
         {
           name: 'Boundary Controls',
           targets: [
-            { id: 'threat-det', icon: 'threat-detection.png', interfaces: ['https'], isSecurity: true, productPool: true, vulnerabilityChance: 0.25, kevByVariant: ['CVE-2023-32707', 'CVE-2020-4888', 'CVE-2026-78597', 'CVE-2026-25769'], variants: ['Splunk Enterprise', 'IBM QRadar SIEM', 'Elastic Security / Kibana', 'Wazuh Server'] }
+            { id: 'threat-det', category: 'edge', icon: 'threat-detection.png', interfaces: ['https'], isSecurity: true, productPool: true, maxInstances: 1, vulnerabilityChance: 0.25, kevByVariant: ['CVE-2023-32707', 'CVE-2026-78597', null, 'CVE-2026-25769', 'CVE-2020-4888'], products: ['Splunk Enterprise', 'Elastic Security / Kibana', 'Microsoft Sentinel', 'Wazuh Server', 'IBM QRadar SIEM'], variants: ['Enterprise SIEM (Splunk)', 'Security Analytics (Elastic/Kibana)', 'Cloud SIEM & XDR (Sentinel)', 'Cluster Security Monitor (Wazuh)', 'Legacy SOC SIEM (QRadar)'] }
           ]
         }
       ]
@@ -937,31 +1012,32 @@
         {
           name: 'Core Applications',
           targets: [
-            { id: 'app-engine', icon: 'application.png', interfaces: ['api-https', 'https'], kevByVariant: ['CVE-2022-22965', 'CVE-2022-22965', 'CVE-2022-22965'], variants: ['Spring MVC WAR / Tomcat / JDK 9+ (Core)', 'Spring MVC WAR / Tomcat / JDK 9+ (Billing)', 'Spring MVC WAR / Tomcat / JDK 9+ (Checkout)'] },
-            { id: 'comp-registry', icon: 'components.png', interfaces: ['api-https', 'https'], variants: ['Container Registry'] },
-            { id: 'cicd-runner', icon: 'cicd.png', interfaces: ['https'], kevByVariant: ['CVE-2023-42793'], variants: ['JetBrains TeamCity Build Server'] },
-            { id: 'activemq', icon: 'components.png', interfaces: ['amqp'], kevByVariant: ['CVE-2023-46604'], variants: ['Apache ActiveMQ Message Broker'] },
-            { id: 'moveit-sftp', icon: 'server-infrastructure.png', interfaces: ['https'], kevByVariant: ['CVE-2023-34362', 'CVE-2023-0669'], variants: ['MOVEit Transfer (B2B EDI Integration)', 'GoAnywhere MFT (FinOps Data Exchange)'] }
+            { id: 'app-engine', category: 'api', icon: 'application.png', interfaces: ['api-https', 'https'], maxInstances: 2, kevByVariant: ['CVE-2022-22965', 'CVE-2022-22965', null], products: ['Spring Framework', 'Spring Framework', 'Kubernetes Service (EKS/AKS)'], variants: ['Customer Orders Service', 'Billing & Invoicing App', 'Checkout Fulfillment Service'] },
+            { id: 'k8s-workload', category: 'api', icon: 'cloud-infrastructure.png', interfaces: ['api-https', 'https'], products: ['Kubernetes Cluster (EKS/AKS)'], variants: ['Production Kubernetes Cluster'] },
+            { id: 'comp-registry', category: 'api', icon: 'components.png', interfaces: ['api-https', 'https'], products: ['OCI Container Registry'], variants: ['Container Image Registry'] },
+            { id: 'cicd-runner', category: 'api', icon: 'cicd.png', interfaces: ['https'], maxInstances: 1, kevByVariant: ['CVE-2023-42793', null], products: ['JetBrains TeamCity', 'GitHub Actions Runner'], variants: ['Engineering CI/CD Build Server', 'GitHub Actions Self-Hosted Runner'] },
+            { id: 'activemq', category: 'api', icon: 'components.png', interfaces: ['amqp'], kevByVariant: ['CVE-2023-46604'], variants: ['Order Event Message Broker'] },
+            { id: 'moveit-sftp', category: 'api', icon: 'server-infrastructure.png', interfaces: ['https'], maxInstances: 1, legacyDebt: true, kevByVariant: ['CVE-2023-34362', 'CVE-2023-0669'], products: ['Progress MOVEit Transfer', 'Fortra GoAnywhere MFT'], variants: ['Partner EDI File Exchange (MOVEit)', 'FinOps Managed Transfer (GoAnywhere)'] }
           ]
         },
         {
           name: 'Internal Microservices',
           targets: [
-            { id: 'log4j-svc', icon: 'server-infrastructure.png', interfaces: ['api-https', 'https'], kevByVariant: ['CVE-2021-44228', 'CVE-2021-44228'], variants: ['Service using Log4j 2 #01', 'Service using Log4j 2 #02'] },
-            { id: 'spring-svc', icon: 'application.png', interfaces: ['api-https', 'https'], kevByVariant: ['CVE-2022-22965', 'CVE-2022-22965'], variants: ['Spring MVC WAR (Tomcat / JDK 9+) A', 'Spring MVC WAR (Tomcat / JDK 9+) B'] },
-            { id: 'confluence-node', icon: 'server-infrastructure.png', interfaces: ['https'], kevByVariant: ['CVE-2023-22527'], variants: ['Internal Confluence Data Center'] },
-            { id: 'confluence-admin', icon: 'application.png', interfaces: ['https'], kevByVariant: ['CVE-2023-22515'], variants: ['Confluence Server 8.5.1'] },
-            { id: 'weblogic', icon: 'application.png', interfaces: ['https'], kevByVariant: ['CVE-2020-14882'], variants: ['Oracle WebLogic Admin Console'] },
-            { id: 'sql-reporting', icon: 'application.png', interfaces: ['https'], kevByVariant: ['CVE-2020-0618'], variants: ['SQL Server Reporting Services'] },
-            { id: 'forti-ems', icon: 'server-infrastructure.png', interfaces: ['https'], kevByVariant: ['CVE-2023-48788'], variants: ['FortiClient EMS Server'] }
+            { id: 'log4j-svc', category: 'api', icon: 'server-infrastructure.png', interfaces: ['api-https', 'https'], maxInstances: 1, legacyDebt: true, kevByVariant: ['CVE-2021-44228', 'CVE-2021-44228'], variants: ['Legacy Audit Collector', 'Partner Notification Worker'] },
+            { id: 'spring-svc', category: 'api', icon: 'application.png', interfaces: ['api-https', 'https'], maxInstances: 1, legacyDebt: true, kevByVariant: ['CVE-2022-22965', 'CVE-2022-22965'], variants: ['Internal Workflow Portal', 'Claims Processing Service'] },
+            { id: 'confluence-node', category: 'api', icon: 'server-infrastructure.png', interfaces: ['https'], kevByVariant: ['CVE-2023-22527'], variants: ['Engineering Knowledge Wiki'] },
+            { id: 'confluence-admin', category: 'api', icon: 'application.png', interfaces: ['https'], kevByVariant: ['CVE-2023-22515'], variants: ['Internal Docs Portal Admin'] },
+            { id: 'weblogic', category: 'api', icon: 'application.png', interfaces: ['https'], legacyDebt: true, kevByVariant: ['CVE-2020-14882'], variants: ['Legacy ERP Middleware Console'] },
+            { id: 'sql-reporting', category: 'api', icon: 'application.png', interfaces: ['https'], legacyDebt: true, kevByVariant: ['CVE-2020-0618'], variants: ['Finance BI Reporting Service'] },
+            { id: 'forti-ems', category: 'endpoint', icon: 'server-infrastructure.png', interfaces: ['https'], kevByVariant: ['CVE-2023-48788'], variants: ['Endpoint Policy Server'] }
           ]
         },
         {
           name: 'AI & Operations',
           targets: [
-            { id: 'ai-core', icon: 'ai.png', interfaces: ['api-https'], kevByVariant: ['CVE-2026-42271'], variants: ['LiteLLM Proxy 1.83.6'] },
-            { id: 'iot-hub', icon: 'iot.png', interfaces: ['api-https', 'https'], kevByVariant: ['CVE-2021-44228'], variants: ['IoT Ingestion using Log4j 2'] },
-            { id: 'vuln-scan', icon: 'vulnerability-management.png', interfaces: ['https'], isSecurity: true, productPool: true, maxInstances: 1, includeChance: 0.9, kevByVariant: ['CVE-2022-46169', 'CVE-2022-29712', 'CVE-2021-35225', null, null, null], variants: ['Cacti Network Monitoring Server', 'LibreNMS 22.3.0', 'SolarWinds NPM 2020.2.6', 'Zabbix Network Monitor', 'PRTG Network Monitor', 'ManageEngine OpManager'] }
+            { id: 'ai-core', category: 'ai', icon: 'ai.png', interfaces: ['api-https'], maxInstances: 2, kevByVariant: ['CVE-2026-42271', null], products: ['LiteLLM Proxy', 'Enterprise MCP Tool Gateway'], variants: ['Enterprise AI Gateway (LiteLLM)', 'Enterprise MCP Tool Gateway'] },
+            { id: 'iot-hub', category: 'api', icon: 'iot.png', interfaces: ['api-https', 'https'], legacyDebt: true, kevByVariant: ['CVE-2021-44228'], variants: ['Telemetry Ingestion Pipeline'] },
+            { id: 'vuln-scan', category: 'edge', icon: 'vulnerability-management.png', interfaces: ['https'], isSecurity: true, productPool: true, maxInstances: 1, includeChance: 0.9, kevByVariant: ['CVE-2022-46169', 'CVE-2022-29712', 'CVE-2021-35225', null, null, null], products: ['Cacti Network Monitor', 'LibreNMS', 'SolarWinds NPM', 'Zabbix Monitor', 'PRTG Monitor', 'ManageEngine OpManager'], variants: ['Infrastructure Telemetry Monitor', 'Network Health Monitor', 'Core Network Operations Monitor', 'Platform Observability Monitor', 'NOC Probe Monitor', 'Operations Alerting Console'] }
           ]
         }
       ]
@@ -973,18 +1049,19 @@
         {
           name: 'Data Stores: Customer Records & Orders',
           targets: [
-            { id: 'lake-cust', icon: 'data.png', interfaces: ['storage-s3', 'https'], isLake: true, variants: ['Customer Lake S3 (Parquet · Data Platform)', 'Customer Lake S3 (Curated · BI Team)', 'Customer Lake S3 (Cold Archive · Compliance)'] },
-            { id: 'db-rds', icon: 'server-infrastructure.png', interfaces: ['db-pg'], isDb: true, variants: ['Customer Postgres RDS (Primary · Core DBA)', 'Customer Postgres RDS (Replica 1 · Read Ops)', 'Customer MySQL RDS (Orders · Merchant Team)'] }
+            { id: 'lake-cust', category: 'data', icon: 'data.png', interfaces: ['storage-s3', 'https'], isLake: true, maxInstances: 1, products: ['Amazon S3', 'Amazon S3', 'Amazon S3'], variants: ['Customer Data Lake (S3 Curated)', 'Customer BI Export Bucket', 'Compliance Archive Bucket'] },
+            { id: 'db-rds', category: 'data', icon: 'server-infrastructure.png', interfaces: ['db-pg'], isDb: true, maxInstances: 2, products: ['Amazon RDS PostgreSQL', 'Amazon RDS PostgreSQL', 'Amazon RDS MySQL'], variants: ['Customer Orders DB (Postgres Primary)', 'Customer Read Replica (Postgres)', 'Merchant Ledger DB (MySQL)'] }
           ]
         },
         {
           name: 'Data Stores: Analytics, Document & Secrets',
           targets: [
-            { id: 'lake-ops', icon: 'data.png', interfaces: ['storage-s3', 'https'], variants: ['Snowflake Warehouse (SnowSQL · Enterprise BI)', 'ClickHouse Telemetry Lake (SecOps Team)', 'BigQuery Analytics Lake (Marketing Data)'] },
-            { id: 'nosql-doc', icon: 'server-infrastructure.png', interfaces: ['db-pg', 'https'], isDb: true, variants: ['MongoDB Cluster (DocStore · Mobile App Team)', 'Redis Cache Cluster (In-Memory · Session Ops)', 'Cassandra DB (Streaming · Event Team)'] },
-            { id: 'litellm-db', icon: 'server-infrastructure.png', interfaces: ['db-pg'], isDb: true, variants: ['LiteLLM PostgreSQL Database'] },
-            { id: 'mssql-db', icon: 'server-infrastructure.png', interfaces: ['db-mssql'], isDb: true, variants: ['Microsoft SQL Server Database'] },
-            { id: 'redis-debian', icon: 'server-infrastructure.png', interfaces: ['redis'], isDb: true, kevByVariant: ['CVE-2022-0543'], variants: ['Debian Redis Session Cache'] }
+            { id: 'lake-ops', category: 'data', icon: 'data.png', interfaces: ['storage-s3', 'https'], productPool: true, maxInstances: 1, products: ['Snowflake Warehouse', 'Databricks Lakehouse', 'Google BigQuery'], variants: ['Enterprise Analytics Warehouse (Snowflake)', 'SecOps Telemetry Lakehouse (Databricks)', 'Marketing Analytics Lake (BigQuery)'] },
+            { id: 'databricks-lake', category: 'data', icon: 'data.png', interfaces: ['storage-s3', 'https'], isLake: true, products: ['Databricks Lakehouse'], variants: ['AI & ML Feature Lakehouse (Databricks)'] },
+            { id: 'nosql-doc', category: 'data', icon: 'server-infrastructure.png', interfaces: ['db-pg', 'https'], isDb: true, productPool: true, maxInstances: 1, products: ['MongoDB Atlas', 'Redis Enterprise', 'Apache Cassandra'], variants: ['Mobile Session Store (MongoDB)', 'Edge Session Cache (Redis)', 'Event Stream Store (Cassandra)'] },
+            { id: 'litellm-db', category: 'data', icon: 'server-infrastructure.png', interfaces: ['db-pg'], isDb: true, products: ['PostgreSQL'], variants: ['AI Gateway Prompts & Keys DB'] },
+            { id: 'mssql-db', category: 'data', icon: 'server-infrastructure.png', interfaces: ['db-mssql'], isDb: true, products: ['Microsoft SQL Server'], variants: ['Corporate ERP SQL Database'] },
+            { id: 'redis-debian', category: 'data', icon: 'server-infrastructure.png', interfaces: ['redis'], isDb: true, legacyDebt: true, kevByVariant: ['CVE-2022-0543'], variants: ['Internal Session Cache (Redis)'] }
           ]
         }
       ]
@@ -993,38 +1070,47 @@
 
   const ALLOWED_CONNECTIONS = {
     'support-diagnostics': ['staging-status'],
-    'public-gitlab': ['iam-idp'],
-    'ivanti-connect': ['cust-api', 'iam-idp'],
+    'cloudflare-edge': ['cust-api', 'partner-api', 'waf-proxy'],
+    'github-enterprise': ['iam-idp', 'aws-iam-broker', 'vault-creds'],
+    'public-gitlab': ['iam-idp', 'aws-iam-broker', 'vault-creds'],
+    'public-bitbucket': ['iam-idp', 'vault-creds'],
+    'public-s3': ['cust-api', 'aws-iam-broker', 'iam-idp'],
+    'public-blob': ['iam-idp', 'cust-api'],
+    'ivanti-connect': ['cust-api', 'iam-idp', 'aws-iam-broker'],
     'kemp-loadmaster': ['cust-api', 'partner-api', 'wso2-api'],
-    'f5-gateway': ['cust-api', 'partner-api', 'waf-proxy', 'wso2-api'],
+    'f5-gateway': ['cust-api', 'partner-api', 'waf-proxy', 'wso2-api', 'iam-idp'],
     'forti-vpn': ['sentry-auth', 'ivanti-epm', 'iam-idp', 'ad-identity', 'vault-creds', 'threat-det'],
     'cisco-asa': ['iam-idp', 'ad-identity'],
     'sonicwall-sma': ['sentry-auth', 'iam-idp'],
     'sophos-firewall': ['exchange', 'iam-idp'],
-    'zyxel-atp': ['partner-api', 'iam-idp'],
+    'zyxel-atp': ['partner-api', 'iam-idp', 'cust-api'],
     'checkpoint-quantum': ['iam-idp', 'ad-identity'],
     'apache-edge': ['cust-api', 'exchange'],
     'pan-globalprotect': ['cust-api', 'iam-idp'],
-    'citrix-adc': ['wso2-api'],
-    'cust-api': ['app-engine', 'spring-svc', 'iot-hub', 'ai-core', 'log4j-svc', 'activemq'],
-    'partner-api': ['app-engine', 'iot-hub', 'moveit-sftp'],
-    'waf-proxy': ['app-engine', 'spring-svc', 'confluence-node'],
-    'iam-idp': ['app-engine', 'spring-svc', 'cicd-runner', 'comp-registry'],
+    'citrix-adc': ['wso2-api', 'cust-api', 'iam-idp'],
+    'cust-api': ['app-engine', 'spring-svc', 'iot-hub', 'ai-core', 'log4j-svc', 'activemq', 'k8s-workload', 'cicd-runner'],
+    'partner-api': ['app-engine', 'iot-hub', 'moveit-sftp', 'k8s-workload'],
+    'waf-proxy': ['app-engine', 'spring-svc', 'confluence-node', 'k8s-workload'],
+    'iam-idp': ['app-engine', 'spring-svc', 'cicd-runner', 'comp-registry', 'ai-core', 'confluence-node', 'k8s-workload', 'forti-ems'],
+    'aws-iam-broker': ['k8s-workload', 'ai-core', 'comp-registry', 'cicd-runner', 'iot-hub'],
+    'vault-creds': ['cicd-runner', 'k8s-workload', 'comp-registry', 'app-engine'],
     'wso2-api': ['app-engine', 'spring-svc', 'moveit-sftp', 'ai-core'],
     'sentry-auth': ['app-engine', 'spring-svc', 'forti-ems', 'sql-reporting'],
     'exchange': ['confluence-admin'],
     'ivanti-epm': ['forti-ems', 'weblogic', 'vuln-scan'],
     'app-engine': ['lake-cust', 'db-rds', 'nosql-doc', 'redis-debian'],
+    'k8s-workload': ['db-rds', 'lake-cust', 'databricks-lake', 'nosql-doc'],
+    'comp-registry': ['databricks-lake', 'db-rds', 'redis-debian'],
     'moveit-sftp': ['lake-cust'],
-    'confluence-node': ['mssql-db'],
-    'confluence-admin': ['mssql-db'],
+    'confluence-node': ['mssql-db', 'lake-ops'],
+    'confluence-admin': ['mssql-db', 'lake-cust'],
     'spring-svc': ['db-rds', 'nosql-doc'],
-    'iot-hub': ['lake-ops', 'nosql-doc'],
-    'ai-core': ['litellm-db'],
+    'iot-hub': ['lake-ops', 'nosql-doc', 'databricks-lake'],
+    'ai-core': ['litellm-db', 'databricks-lake', 'lake-ops'],
     'activemq': ['nosql-doc', 'redis-debian'],
-    'cicd-runner': ['db-rds'],
+    'cicd-runner': ['db-rds', 'databricks-lake', 'redis-debian'],
     'sql-reporting': ['mssql-db'],
-    'forti-ems': ['mssql-db'],
+    'forti-ems': ['mssql-db', 'db-rds'],
     'weblogic': ['db-rds']
   };
 
@@ -1044,8 +1130,8 @@
   };
 
   const EXTERNAL_ENTRY_GROUPS = new Set([
-    ...Object.keys(EDGE_APPLIANCES), 'apache-edge', 'public-s3', 'public-blob',
-    'public-gitlab', 'public-bitbucket', 'support-diagnostics', 'external-misconfig'
+    ...Object.keys(EDGE_APPLIANCES), 'cloudflare-edge', 'apache-edge', 'public-s3', 'public-blob',
+    'github-enterprise', 'public-gitlab', 'public-bitbucket', 'support-diagnostics', 'external-misconfig'
   ]);
 
   const DEFENSE_SCENARIOS = {
@@ -5385,7 +5471,8 @@
     if (!route) return [];
 
     const [s0, s1] = route;
-    const fromLogs = rng() < 0.25;
+    const startIsPreferredAppliance = EDGE_APPLIANCES[s0.asset.groupId] && s0.asset.groupId === preferredIngress;
+    const fromLogs = !startIsPreferredAppliance && rng() < 0.35;
     let cap0 = 'app_exec';
 
     if (fromLogs) {
@@ -5661,35 +5748,57 @@
   function generateEstate(options = {}) {
     const rawSeed = Number.isInteger(options.estateSeed) ? options.estateSeed : options.seed;
     const seed = Number.isInteger(rawSeed) ? (rawSeed >>> 0) : Math.floor(Math.random() * 4294967296);
-    const fullEnterprise = options.archetypeId === 'full-enterprise';
-    const preset = fullEnterprise ? 'mixed' : options.preset === 'demo'
+    const hasExplicitArchetype = Boolean(options.archetypeId && INFRASTRUCTURE_ARCHETYPES[options.archetypeId]);
+    const preset = options.archetypeId === 'full-enterprise' ? 'mixed' : options.preset === 'demo'
       ? 'demo'
       : (options.preset === 'logs' || options.preset === 'credential-in-logs')
         ? 'logs'
         : 'mixed';
-    const archetypeId = INFRASTRUCTURE_ARCHETYPES[options.archetypeId]
+    const fullEnterprise = options.archetypeId === 'full-enterprise';
+    const isComposite = fullEnterprise || (!hasExplicitArchetype && preset === 'mixed');
+    const archetypeId = hasExplicitArchetype
       ? options.archetypeId
       : preset === 'logs'
         ? 'cloud-saas'
-        : 'public-web';
+        : isComposite
+          ? 'full-enterprise'
+          : 'public-web';
     const archetype = INFRASTRUCTURE_ARCHETYPES[archetypeId];
+    const isFocusedArchetype = preset === 'mixed' && !isComposite && Array.isArray(archetype.allowedGroups);
     const isAuthoredWalkthrough = options.generationMode === 'authored_walkthrough' ||
       (options.generationMode !== 'exploratory' && (preset === 'demo' || preset === 'logs' || !!options.scenarioId || !!options.seedExercise));
     const generationMode = isAuthoredWalkthrough ? 'authored_walkthrough' : 'exploratory';
     const rng = createRng(seed);
     const rand = (min, max) => rng() * (max - min) + min;
     const randInt = (min, max) => Math.floor(rand(min, max + 1));
+    const vendorProfile = VENDOR_PROFILES[Math.floor(rng() * VENDOR_PROFILES.length)];
     const edgePool = Object.keys(EDGE_APPLIANCES);
-    const applianceCount = randInt(5, 7);
-    const preferredIngress = options.preferredIngress || (preset === 'demo' ? 'f5-gateway' : selectIngressAppliance(rng));
+    const focusedEdgePool = isFocusedArchetype && archetype.preferredIngressGroups?.length
+      ? archetype.preferredIngressGroups.filter(id => EDGE_APPLIANCES[id])
+      : edgePool;
+    const preferredIngress = options.preferredIngress || (preset === 'demo'
+      ? 'f5-gateway'
+      : options.archetypeId === 'full-enterprise'
+        ? (rng() < 0.5 ? 'f5-gateway' : 'forti-vpn')
+        : isFocusedArchetype
+          ? focusedEdgePool[Math.floor(rng() * focusedEdgePool.length)]
+          : selectIngressAppliance(rng));
+    const applianceCount = preset !== 'mixed' ? 1 : isFocusedArchetype ? 1 : 2;
     const pinned = [...new Set([
       ...(preset !== 'logs' && edgePool.includes(preferredIngress) ? [preferredIngress] : []),
-      ...(fullEnterprise ? archetype.preferredIngressGroups : [])
+      ...(options.archetypeId === 'full-enterprise' ? archetype.preferredIngressGroups : [])
     ])];
+    const secondaryPool = shuffleWithRng(edgePool.filter(id => !pinned.includes(id)), rng);
     const selectedAppliances = new Set([
       ...pinned,
-      ...shuffleWithRng(edgePool.filter(id => !pinned.includes(id)), rng).slice(0, applianceCount - pinned.length)
+      ...secondaryPool.slice(0, Math.max(0, applianceCount - pinned.length))
     ]);
+    const allowedGroupSet = isFocusedArchetype ? new Set([...archetype.allowedGroups, ...selectedAppliances]) : null;
+    if (allowedGroupSet && archetypeId === 'cicd-secrets') {
+      for (const repo of ['github-enterprise', 'public-gitlab', 'public-bitbucket']) {
+        if (repo !== vendorProfile.repoGroup) allowedGroupSet.delete(repo);
+      }
+    }
     const ingressBudget = LAYER_FINDING_BUDGETS[0];
     const hasAdditionalOpening = preset === 'mixed' && randInt(ingressBudget.min, ingressBudget.max) === ingressBudget.max;
     const edgeMisconfig = hasAdditionalOpening
@@ -5701,6 +5810,7 @@
       const numClusters = layer.clusters.length;
       layer.clusters.forEach((cluster, clusterIdx) => {
         const targets = cluster.targets.filter(target =>
+          (!allowedGroupSet || allowedGroupSet.has(target.id)) &&
           (!target.preset || target.preset === preset) &&
           (target.id !== 'external-misconfig' || edgeMisconfig) &&
           (!EDGE_APPLIANCES[target.id] || selectedAppliances.has(target.id)));
@@ -5708,30 +5818,46 @@
         targets.forEach((targetDef, targetIdx) => {
           if (targetDef.includeChance != null && rng() >= targetDef.includeChance) return;
           const maxVariants = targetDef.variants.length;
-          const instanceCount = maxVariants > 1 ? randInt(1, Math.min(targetDef.maxInstances ?? 3, maxVariants)) : 1;
-          const variants = targetDef.productPool
-            ? shuffleWithRng(Array.from({ length: maxVariants }, (_, idx) => idx), rng).slice(0, instanceCount)
-            : Array.from({ length: instanceCount }, (_, idx) => idx);
+          const maxCap = isFocusedArchetype ? 1 : (targetDef.maxInstances ?? 2);
+          const instanceCount = maxVariants > 1 ? randInt(1, Math.min(maxCap, maxVariants)) : 1;
+          let variants;
+          if (targetDef.id === 'waf-proxy') {
+            variants = [vendorProfile.wafVariantIdx % maxVariants];
+          } else if (targetDef.id === 'iam-idp') {
+            variants = [vendorProfile.idpVariantIdx % maxVariants];
+          } else if (targetDef.id === 'threat-det') {
+            variants = [vendorProfile.siemVariantIdx % maxVariants];
+          } else if (targetDef.id === 'lake-ops') {
+            variants = [vendorProfile.dataLakeVariantIdx % maxVariants];
+          } else {
+            variants = targetDef.productPool
+              ? shuffleWithRng(Array.from({ length: maxVariants }, (_, idx) => idx), rng).slice(0, instanceCount)
+              : Array.from({ length: instanceCount }, (_, idx) => idx);
+          }
 
-          for (let slot = 0; slot < instanceCount; slot++) {
+          for (let slot = 0; slot < variants.length; slot++) {
             const vIdx = variants[slot];
             const misconfig = targetDef.id === 'external-misconfig' ? edgeMisconfig : null;
             const label = misconfig?.asset || targetDef.variants[vIdx];
             const familyAngle = (targetIdx / numTargets) * Math.PI * 2 - Math.PI / 2 + rand(-0.08, 0.08);
             const clusterCenterX = (layer.xBand[0] + (layer.xBand[1] - layer.xBand[0]) * 0.5) + rand(-0.02, 0.02);
             const clusterCenterY = (clusterIdx + 0.5) / numClusters + rand(-0.025, 0.025);
-            const ox = instanceCount === 2 ? (slot === 0 ? -0.015 : 0.015) : instanceCount === 3 ? Math.cos((slot / 3) * Math.PI * 2) * 0.018 : 0;
-            const oy = instanceCount === 2 ? (slot === 0 ? -0.02 : 0.02) : instanceCount === 3 ? Math.sin((slot / 3) * Math.PI * 2) * 0.022 : 0;
+            const ox = variants.length === 2 ? (slot === 0 ? -0.015 : 0.015) : variants.length === 3 ? Math.cos((slot / 3) * Math.PI * 2) * 0.018 : 0;
+            const oy = variants.length === 2 ? (slot === 0 ? -0.02 : 0.02) : variants.length === 3 ? Math.sin((slot / 3) * Math.PI * 2) * 0.022 : 0;
             const x = Math.max(0.04, Math.min(0.95, clusterCenterX + Math.cos(familyAngle) * 0.045 + ox));
             const y = Math.max(0.05, Math.min(0.95, clusterCenterY + Math.sin(familyAngle) * 0.065 + oy));
             const reviewed = REVIEWED_EXAMPLES[targetDef.id];
             const appliance = EDGE_APPLIANCES[targetDef.id];
+            const assignedProduct = targetDef.products?.[vIdx] || reviewed?.product || label;
+            const category = targetDef.category || (layerIdx === 0 ? 'edge' : layerIdx === 1 ? 'identity' : layerIdx === 2 ? 'api' : 'data');
 
             assets.push({
               id: `${targetDef.id}-${vIdx + 1}`,
               groupId: targetDef.id,
               label,
-              product: reviewed?.product || label,
+              product: assignedProduct,
+              category,
+              ...(targetDef.legacyDebt && { legacyDebt: true }),
               assumedVersion: appliance ? null : reviewed?.version || null,
               conditions: appliance ? {} : { ...reviewed?.conditions },
               ...(appliance && { referenceCve: appliance.cve }),
@@ -5801,18 +5927,18 @@
 
     if (preset === 'demo') {
       const edge = assets.find(a => a.groupId === 'f5-gateway');
-      const gateway = assets.find(a => a.groupId === 'cust-api');
-      const app = assets.find(a => a.groupId === 'app-engine');
-      const postgres = assets.find(a => a.groupId === 'db-rds' && a.label.includes('Postgres'));
+      const gateway = assets.find(a => a.id === 'cust-api-1') || assets.find(a => a.groupId === 'cust-api');
+      const app = assets.find(a => a.id === 'app-engine-1') || assets.find(a => a.groupId === 'app-engine');
+      const postgres = assets.find(a => a.id === 'db-rds-1') || assets.find(a => a.groupId === 'db-rds' && a.label.includes('Postgres'));
       if (edge && gateway) addRel(edge, gateway);
       if (gateway && app) addRel(gateway, app);
       if (app && postgres) addRel(app, postgres);
     } else if (preset === 'logs') {
       const logBucket = assets.find(a => a.groupId === 'public-s3');
-      const gateway = assets.find(a => a.groupId === 'cust-api');
+      const gateway = assets.find(a => a.id === 'cust-api-1') || assets.find(a => a.groupId === 'cust-api');
       const siblingGw = assets.find(a => a.groupId === 'cust-api' && a.id !== gateway?.id);
-      const app = assets.find(a => a.groupId === 'app-engine');
-      const postgres = assets.find(a => a.groupId === 'db-rds' && a.label.includes('Postgres'));
+      const app = assets.find(a => a.id === 'app-engine-1') || assets.find(a => a.groupId === 'app-engine');
+      const postgres = assets.find(a => a.id === 'db-rds-1') || assets.find(a => a.groupId === 'db-rds' && a.label.includes('Postgres'));
       if (logBucket && gateway) {
         addRel(logBucket, gateway);
         const rel01 = relationships.find(r => r.sourceId === logBucket.id && r.targetId === gateway.id);
@@ -5906,7 +6032,7 @@
         technique: info.def.attackTechnique || 'T1530',
         title: info.def.attackDescription || 'Anonymous public access',
         description: info.def.publicExposure,
-        yieldsCapability: asset.groupId.includes('gitlab') || asset.groupId.includes('bitbucket') ? 'code_read' : 'data_read'
+        yieldsCapability: asset.groupId.includes('git') || asset.groupId.includes('bitbucket') ? 'code_read' : 'data_read'
       });
       return true;
     };
@@ -5942,11 +6068,11 @@
         const r01 = keptRels.filter(r => r.sourceId === a0.id);
         for (const rel1 of r01) {
           const a1 = keptAssets.find(a => a.id === rel1.targetId);
-          if (!a1 || a1.groupId !== 'cust-api') continue;
+          if (!a1 || a1.id !== 'cust-api-1') continue;
           const r12 = keptRels.filter(r => r.sourceId === a1.id);
           for (const rel2 of r12) {
             const a2 = keptAssets.find(a => a.id === rel2.targetId);
-            if (!a2 || a2.groupId !== 'app-engine') continue;
+            if (!a2 || a2.id !== 'app-engine-1') continue;
             const r23 = keptRels.filter(r => {
               const target = keptAssets.find(a => a.id === r.targetId);
               return r.sourceId === a2.id && target?.groupId === 'db-rds' && target.label.includes('Postgres');
@@ -6222,7 +6348,7 @@
       });
     }
 
-    if (preset === 'mixed') {
+    if (preset === 'mixed' && (isComposite || archetype.includeWindowsEstate)) {
       addWindowsEstate(seed, keptAssets, keptRels, findings, credentials, actionOrder);
     }
 
@@ -6459,6 +6585,7 @@
       id: `estate-${archetypeId}-${seed}`,
       ...(fullEnterprise && { overviewRouteIds: [...overviewRoutes.values()] }),
       archetypeId,
+      vendorProfile,
       estateSeed: seed,
       seed,
       preset,
@@ -7351,6 +7478,7 @@
     BEHAVIOR_PRESETS,
     DEFENSE_CONFIG_PRESETS,
     INFRASTRUCTURE_ARCHETYPES,
+    VENDOR_PROFILES,
     SCENARIO_TEMPLATES,
     SURFACE_COVERAGE_MANIFEST,
     REVIEWED_EXAMPLES,

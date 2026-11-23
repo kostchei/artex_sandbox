@@ -283,7 +283,7 @@ async function main(){
       const multi = await page.evaluate(unknown => {
         syncSwitches(normalizeDefenseConfig('baseline'));
         // Pin the entry for this dataset-volume fixture; random entry selection can target a different datastore.
-        estate = generateEstate({seed:1, generationMode:'authored_walkthrough', preferredIngress:'ivanti-connect'});
+        estate = generateEstate({seed:2, generationMode:'authored_walkthrough', preferredIngress:'ivanti-connect'});
         estate.assets.forEach(asset => { asset.egress = {responseExportAllowed:true, cloudUploadAllowed:true}; });
         const dataset = estate.datasets.find(dataset => dataset.ownerAssetId === 'db-rds-1');
         estate.datasets.push({...structuredClone(dataset), id:'second-dataset', records:unknown ? null : 333, bytes:333000});
@@ -297,9 +297,9 @@ async function main(){
           titles:tickets.map(ticket => ticket.title),
           exports:tickets.filter(ticket => ticket.title === 'Outbound data transfer completed')};
       }, unknown);
-      assert.match(multi.volumes, unknown ? /Read · at least 3,537 records/ : /Read · 3,870 records/);
-      assert.match(multi.volumes, unknown ? /Exported · at least 3,537 records/ : /Exported · 3,870 records/);
-      assert.match(multi.feed, unknown ? /at least 3537 records/ : /3870 records/);
+      assert.match(multi.volumes, unknown ? /Read · at least 3,357 records/ : /Read · 3,690 records/);
+      assert.match(multi.volumes, unknown ? /Exported · at least 3,357 records/ : /Exported · 3,690 records/);
+      assert.match(multi.feed, unknown ? /at least 3357 records/ : /3690 records/);
       assert.equal(multi.exports.length, 2, 'SOC retains both dataset transfer outcomes');
       assert(!multi.supersededFailure.includes('Other exports incomplete'), 'A failed attempt cannot erase the same dataset\'s completed export');
       assert(multi.titles.every(title => !/Valid Accounts|HTTP\/API bulk data export/.test(title)));

@@ -419,7 +419,7 @@ function makeAsset(id, groupId, layerIdx, extra = {}) {
   for (let seed = 0; seed < 300; seed++) {
     const estate = engine.generateEstate({ seed, preset: 'mixed' });
     const appliances = estate.assets.filter(asset => asset.referenceCve);
-    assert(appliances.length >= 5 && appliances.length <= 7);
+    assert(appliances.length >= 1 && appliances.length <= 2, `Expected 1-2 vendor-coherent edge appliances, got ${appliances.length}`);
     applianceRosters.add(appliances.map(asset => asset.groupId).sort().join());
     for (const asset of appliances) {
       applianceFamilies.add(asset.groupId);
@@ -465,7 +465,7 @@ function makeAsset(id, groupId, layerIdx, extra = {}) {
   assert.deepEqual(dataOutcomes, new Set([true, false]));
   assert.equal(applianceFamilies.size, 11);
   assert.equal(applianceCves.size, 11);
-  assert(applianceRosters.size > 50);
+  assert(applianceRosters.size > 35, `Expected broad appliance pair variety across 300 seeds, got ${applianceRosters.size}`);
   assert.equal(misconfigurations.size, 11);
   assert(misconfigurations.has('finding-datadog-proxy'));
 
