@@ -82,6 +82,77 @@ for (const patternId of pre2023PatternIds) {
   }
 }
 
+// Primary appliance policy and CVE-specific capabilities survive generation/replay.
+{
+  const preferred = ['citrix-adc', 'forti-vpn', 'ivanti-connect', 'kemp-loadmaster'];
+  const all = Object.keys(engine.REVIEWED_EXAMPLES).filter(id => engine.EXTERNAL_ENTRY_GROUPS.has(id) && id !== 'apache-edge');
+  const draw = (branch, choice) => {
+    const values = [branch, choice];
+    return engine.selectIngressAppliance(() => values.shift());
+  };
+  for (let i = 0; i < preferred.length; i++) {
+    assert.equal(draw(0.749999, (i + 0.5) / preferred.length), preferred[i]);
+  }
+  for (let i = 0; i < all.length; i++) {
+    assert.equal(draw(0.75, (i + 0.5) / all.length), all[i]);
+  }
+  const counts = new Map();
+  for (let seed = 1; seed <= 10000; seed++) {
+    const group = engine.selectIngressAppliance(engine.createRng(seed));
+    counts.set(group, (counts.get(group) || 0) + 1);
+  }
+  const preferredShare = preferred.reduce((sum, group) => sum + counts.get(group), 0) / 10000;
+  assert(Math.abs(preferredShare - (0.75 + 0.25 * 4 / 11)) < 0.02);
+  assert(counts.get('f5-gateway') > 0 && counts.get('pan-globalprotect') > 0);
+
+  const expected = {
+    'kemp-loadmaster': 'app_exec', 'citrix-adc': 'app_exec',
+    'f5-gateway': 'app_exec', 'pan-globalprotect': 'app_exec',
+    'forti-vpn': 'file_read', 'ivanti-connect': 'restricted_resource_access'
+  };
+  const emptyState = () => ({ reachedAssets: new Map(), acquiredCredentials: new Map(), revokedCredentials: new Set() });
+  for (const [groupId, capability] of Object.entries(expected)) {
+    const estate = engine.generateEstate({ seed: 42, preferredIngress: groupId, generationMode: 'authored_walkthrough' });
+    const asset = estate.assets.find(asset => asset.groupId === groupId);
+    const finding = estate.findings.find(f => f.assetId === asset.id && f.kind === 'cve');
+    assert(finding, groupId);
+    assert.equal(finding.yieldsCapability, capability, groupId);
+    assert.equal(engine.evaluateAction(emptyState(), null, asset, null, estate).yieldsCapability, capability);
+    assert.equal(estate.walkthroughRouteAssetIds[0], asset.id);
+    assert(engine.validateWalkthrough(estate).valid);
+    const condition = Object.keys(finding.requiredConditions)[0];
+    const incompatible = [
+      { ...asset, product: 'Different appliance' },
+      { ...asset, assumedVersion: 'patched build' },
+      { ...asset, interfaces: [] },
+      { ...asset, conditions: { ...asset.conditions, [condition]: false } }
+    ];
+    for (const target of incompatible) {
+      assert.equal(engine.evaluateAction(emptyState(), null, target, null, estate).eligible, false, groupId);
+    }
+    const next = estate.assets.find(a => a.id === estate.walkthroughRouteAssetIds[1]);
+    const route = estate.relationships.find(r => r.sourceId === asset.id && r.targetId === next.id);
+    const reachedAssets = new Map([[asset.id, { capabilities: new Set([capability]) }]]);
+    if (capability !== 'app_exec') {
+      assert.equal(engine.evaluateAction({ ...emptyState(), reachedAssets }, asset, next,
+        { ...route, requiredSourceCapability: 'app_exec' }, estate).eligible, false);
+    }
+    for (const credential of estate.credentials.filter(c => c.sourceAssetId === asset.id)) {
+      if (credential.description) assert(credential.description.includes('Scenario assumes'));
+    }
+  }
+  for (const archetypeId of Object.keys(engine.INFRASTRUCTURE_ARCHETYPES)) {
+    for (let seed = 1; seed <= 100; seed++) {
+      const estate = engine.generateEstate({ seed, archetypeId, generationMode: 'authored_walkthrough' });
+      const primary = estate.assets.find(a => a.groupId === estate.preferredIngress);
+      assert(primary);
+      assert(estate.findings.some(f => f.assetId === primary.id && f.kind === 'cve'));
+      assert.equal(estate.walkthroughRouteAssetIds[0], primary.id);
+      assert(engine.validateWalkthrough(estate).valid);
+    }
+  }
+}
+
 // 2. Structural checks on catalog, variant mappings, icons, connections, and external entries
 const { LAYER_KEVS, LAYER_CONFIG, ALLOWED_CONNECTIONS, EXTERNAL_ENTRY_GROUPS } = engine;
 const groups = new Map();
@@ -392,8 +463,8 @@ function makeAsset(id, groupId, layerIdx, extra = {}) {
   assert.deepEqual([...counts.values()], [100, 100, 100]);
   assert.deepEqual(entryCounts, new Set([2, 3]));
   assert.deepEqual(dataOutcomes, new Set([true, false]));
-  assert.equal(applianceFamilies.size, 10);
-  assert.equal(applianceCves.size, 10);
+  assert.equal(applianceFamilies.size, 11);
+  assert.equal(applianceCves.size, 11);
   assert(applianceRosters.size > 50);
   assert.equal(misconfigurations.size, 11);
   assert(misconfigurations.has('finding-datadog-proxy'));

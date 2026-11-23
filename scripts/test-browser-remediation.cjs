@@ -240,7 +240,8 @@ async function main(){
     for (const unknown of [false, true]) {
       const multi = await page.evaluate(unknown => {
         syncSwitches(normalizeDefenseConfig('baseline'));
-        estate = generateEstate({seed:1, generationMode:'authored_walkthrough'});
+        // Pin the entry for this dataset-volume fixture; random entry selection can target a different datastore.
+        estate = generateEstate({seed:1, generationMode:'authored_walkthrough', preferredIngress:'ivanti-connect'});
         estate.assets.forEach(asset => { asset.egress = {responseExportAllowed:true, cloudUploadAllowed:true}; });
         const dataset = estate.datasets.find(dataset => dataset.ownerAssetId === 'db-rds-1');
         estate.datasets.push({...structuredClone(dataset), id:'second-dataset', records:unknown ? null : 333, bytes:333000});

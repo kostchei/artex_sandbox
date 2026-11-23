@@ -1141,8 +1141,7 @@ function newInfra() {
   do {
     estate = generateEstate({
       generationMode: chosenMode,
-      archetypeId: chosenArchetype,
-      preferredIngress: referenceCase?.context.groups[0]
+      archetypeId: chosenArchetype
     });
   } while (applianceRoster(estate) === previous);
   playRun();

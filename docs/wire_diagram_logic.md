@@ -6,10 +6,11 @@ The intentional Demo-Ready route uses F5 BIG-IP 16.1.0, WSO2 API Manager 3.2.0, 
 
 ## Layer 1 appliance pool
 
-Each estate contains five to seven of these families. **New Infra** changes the selection. Demo-Ready reserves a slot for BIG-IP so its intentional path remains available. Mixed assigns one appliance finding alongside the diagnostics opening and can add a third edge finding. An appliance without an assigned finding shows its product reference in the tooltip. All ten CVEs appear in the CISA KEV catalog. [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
+Each estate contains five to seven of these families. **New Infra** changes the selection. Demo-Ready reserves a slot for BIG-IP so its intentional path remains available. Mixed assigns the selected primary appliance finding alongside the diagnostics opening and can add a third edge finding. An appliance without an assigned finding shows its product reference in the tooltip. All eleven CVEs appear in the CISA KEV catalog. [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
 
 | Appliance family | Advisory reference |
 | --- | --- |
+| Progress Kemp LoadMaster | [CVE-2024-1212](https://www.cve.org/CVERecord?id=CVE-2024-1212) |
 | F5 BIG-IP | [CVE-2022-1388](https://www.cisa.gov/sites/default/files/publications/AA22-138A-Threat_Actors_Exploiting_F5_BIG-IP_CVE-2022-1388_F5.pdf) |
 | Ivanti Connect Secure | [CVE-2023-46805](https://www.ivanti.com/blog/security-update-for-ivanti-connect-secure-and-ivanti-policy-secure-gateways) |
 | Fortinet FortiGate SSL VPN | [CVE-2018-13379](https://www.fortinet.com/blog/psirt-blogs/fortios-ssl-vulnerability) |
@@ -22,6 +23,10 @@ Each estate contains five to seven of these families. **New Infra** changes the 
 | Check Point Quantum Security Gateway | [CVE-2024-24919](https://advisories.checkpoint.com/defense/advisories/public/2024/cpai-2024-0353.html/) |
 
 Mixed picks one of three diagnostics openings. **Low exposure** means an approved support capture retains a staging credential. **Misconfiguration** means overly broad sharing exposes a restricted build log. **Low-impact vulnerability** means a modeled read-only diagnostics flaw exposes the credential. Each grants staging-status access only.
+
+### Access semantics
+
+Product, affected version, reachable interface and configuration remain CVE-specific. LoadMaster 7.2.59.0 with reachable management is modeled with command execution for CVE-2024-1212; no management virtual patch or host telemetry is assumed. Citrix CVE-2023-3519 and F5 CVE-2022-1388 also yield execution. Fortinet CVE-2018-13379 yields system-file read only. Ivanti CVE-2023-46805 yields restricted-resource access, not a shell or an authenticated VPN session; command execution would require a separately modeled chain such as CVE-2024-21887. Authored downstream credentials are synthetic deployment assumptions with an explicit source, target and required source capability, not a CVE consequence. Replay preserves the serialized selection and capabilities.
 
 ## External misconfiguration pool
 

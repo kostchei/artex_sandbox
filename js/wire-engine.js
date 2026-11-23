@@ -522,6 +522,7 @@
   // Advisory-backed appliance families. Affected builds and configurations are
   // assigned only when that family receives a modeled finding in an estate.
   const EDGE_APPLIANCES = {
+    'kemp-loadmaster': { cve: 'CVE-2024-1212', product: 'Progress Kemp LoadMaster', version: '7.2.59.0', conditions: { managementReachable: true }, source: 'https://www.cve.org/CVERecord?id=CVE-2024-1212' },
     'f5-gateway': { cve: 'CVE-2022-1388', product: 'F5 BIG-IP', version: '16.1.0', conditions: { managementReachable: true }, source: 'https://www.cisa.gov/sites/default/files/publications/AA22-138A-Threat_Actors_Exploiting_F5_BIG-IP_CVE-2022-1388_F5.pdf' },
     'ivanti-connect': { cve: 'CVE-2023-46805', product: 'Ivanti Connect Secure', version: '22.4R2', conditions: { gatewayWebEnabled: true }, source: 'https://www.ivanti.com/blog/security-update-for-ivanti-connect-secure-and-ivanti-policy-secure-gateways' },
     'forti-vpn': { cve: 'CVE-2018-13379', product: 'Fortinet FortiGate', version: '6.0.4', conditions: { sslVpnEnabled: true }, source: 'https://www.fortinet.com/blog/psirt-blogs/fortios-ssl-vulnerability' },
@@ -533,6 +534,12 @@
     'zyxel-atp': { cve: 'CVE-2023-28771', product: 'Zyxel ATP Firewall', version: '5.35', conditions: { ipsecEnabled: true }, source: 'https://www.zyxel.com/global/en/support/security-advisories/zyxels-guidance-for-the-recent-attacks-on-the-zywall-devices' },
     'checkpoint-quantum': { cve: 'CVE-2024-24919', product: 'Check Point Quantum Security Gateway', version: 'R81.20 before hotfix', conditions: { remoteAccessVpnEnabled: true }, source: 'https://advisories.checkpoint.com/defense/advisories/public/2024/cpai-2024-0353.html/' }
   };
+
+  const PREFERRED_EDGE_APPLIANCES = ['citrix-adc', 'forti-vpn', 'ivanti-connect', 'kemp-loadmaster'];
+  function selectIngressAppliance(rng) {
+    const pool = rng() < 0.75 ? PREFERRED_EDGE_APPLIANCES : Object.keys(EDGE_APPLIANCES);
+    return pool[Math.floor(rng() * pool.length)];
+  }
 
   const REVIEWED_EXAMPLES = {
     ...EDGE_APPLIANCES,
@@ -650,6 +657,7 @@
     "CVE-2021-42013": "Apache path traversal can expose files and, in some configurations, execute commands.",
     "CVE-2021-44228": "Log4Shell: attacker-controlled log content can trigger a malicious JNDI lookup and remote code execution.",
     "CVE-2022-0543": "A Debian Redis Lua sandbox escape can allow a client to execute system commands.",
+    "CVE-2024-1212": "LoadMaster management-interface OS command injection allows unauthenticated system command execution; management access is required.",
     "CVE-2022-1388": "F5 BIG-IP iControl REST authentication bypass can allow remote command execution.",
     "CVE-2022-22954": "VMware Workspace ONE template injection can allow remote code execution.",
     "CVE-2022-22965": "Spring4Shell abuses data binding in affected deployments to execute code.",
@@ -698,11 +706,12 @@
   const LAYER_KEVS = [
     [
       { id: 'CVE-2024-4577', title: 'PHP CGI Arg Injection RCE', tech: 'T1190', inKev: true, reqInterface: 'https', yields: 'app_exec' },
-      { id: 'CVE-2023-46805', title: 'Ivanti Connect Secure Auth Bypass', tech: 'T1190', inKev: true, reqInterface: 'https', yields: 'file_read' },
+      { id: 'CVE-2023-46805', title: 'Ivanti Connect Secure Auth Bypass', tech: 'T1190', inKev: true, reqInterface: 'https', yields: 'restricted_resource_access' },
       { id: 'CVE-2024-3400', title: 'PAN-OS Command Injection RCE', tech: 'T1190', inKev: true, reqInterface: 'https', yields: 'app_exec' },
       { id: 'CVE-2023-3519', title: 'Citrix NetScaler ADC Unauth RCE', tech: 'T1190', inKev: true, reqInterface: 'https', yields: 'app_exec' },
       { id: 'CVE-2023-20198', title: 'Cisco IOS XE Priv Escalation', tech: 'T1068', inKev: true, reqInterface: 'https', yields: 'app_exec' },
       { id: 'CVE-2024-21887', title: 'Ivanti Connect Policy Injection', tech: 'T1059', inKev: true, reqInterface: 'https', yields: 'app_exec' },
+      { id: 'CVE-2024-1212', title: 'Progress Kemp LoadMaster Management Command Injection', tech: 'T1190', inKev: true, reqInterface: 'https', yields: 'app_exec' },
       { id: 'CVE-2022-1388', title: 'F5 BIG-IP iControl REST Auth Bypass', tech: 'T1190', inKev: true, reqInterface: 'https', yields: 'app_exec' },
       { id: 'CVE-2022-42475', title: 'FortiOS SSL-VPN Heap Buffer Overflow', tech: 'T1190', inKev: true, reqInterface: 'vpn', yields: 'app_exec' },
       { id: 'CVE-2018-13379', title: 'FortiOS SSL-VPN Path Traversal', tech: 'T1190', inKev: true, reqInterface: 'https', yields: 'file_read' },
@@ -780,6 +789,7 @@
     'CVE-2023-3519': { waf: { mitigates: true, ruleStrictness: 'strict_virtual_patch', control: 'NIST SC-7', reason: 'WAF protocol validator drops malformed HTTP Host header buffer overflow' }, ml: { mitigates: false, reason: 'Edge ADC stack overflow executes pre-auth before user identity creation' } },
     'CVE-2023-20198': { waf: { mitigates: false, reason: 'Direct REST management endpoint bypasses edge reverse proxy' }, ml: { mitigates: false, reason: 'Direct network boundary exploitation circumvents internal host ML agents' } },
     'CVE-2024-21887': { waf: { mitigates: false, reason: 'In-line edge gateway exploit triggers prior to internal microservice logs' }, ml: { mitigates: false, reason: 'In-line edge gateway exploit triggers prior to internal microservice logs' } },
+    'CVE-2024-1212': { waf: { mitigates: false, reason: 'LoadMaster management access is outside the perimeter application WAF; no inline virtual patch is declared.' }, ml: { mitigates: false, reason: 'No host monitoring on this edge appliance is assumed.' } },
     'CVE-2022-1388': { waf: { mitigates: true, ruleStrictness: 'strict_virtual_patch', control: 'NIST SC-7', reason: 'WAF drops hop-by-hop Connection header smuggling to /mgmt/shared/authn' }, ml: { mitigates: false, reason: 'Edge appliance admin bypass executes outside host mesh' } },
     'CVE-2022-42475': { waf: { mitigates: false, reason: 'VPN binary protocol heap overflow bypasses L7 HTTP reverse proxy' }, ml: { mitigates: false, reason: 'Edge VPN daemon heap overwrite occurs before telemetry ingestion' } },
     'CVE-2023-22515': { waf: { mitigates: false, reason: 'Legitimate HTTP requests to /setup endpoints pass perimeter WAF inspection' }, ml: { mitigates: true, control: 'NIST SI-4 / AC-3', reason: 'Agentic SOC Mitigation flags setup wizard execution on established production instance' } },
@@ -857,6 +867,7 @@
           targets: [
             { id: 'public-s3', icon: 'data.png', interfaces: ['storage-s3', 'https'], attackTechnique: 'T1530', attackDescription: 'Data from Cloud Storage', publicExposure: 'S3 bucket permits anonymous public read; the contents are not assumed to contain credentials.', variants: ['Amazon S3 · Bucket'] },
             { id: 'ivanti-connect', icon: 'remote-access.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2023-46805'], variants: ['Ivanti Connect Secure VPN'] },
+            { id: 'kemp-loadmaster', icon: 'network.png', interfaces: ['https'], kevByVariant: ['CVE-2024-1212'], variants: ['Progress Kemp LoadMaster Management Interface'] },
             { id: 'f5-gateway', icon: 'network.png', interfaces: ['https'], kevByVariant: ['CVE-2022-1388'], variants: ['F5 BIG-IP Management Interface'] },
             { id: 'forti-vpn', icon: 'remote-access.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2018-13379'], variants: ['Fortinet FortiGate SSL VPN'] },
             { id: 'cisco-asa', icon: 'network.png', interfaces: ['https', 'vpn'], kevByVariant: ['CVE-2020-3452'], variants: ['Cisco ASA Firewall'] }
@@ -984,6 +995,7 @@
     'support-diagnostics': ['staging-status'],
     'public-gitlab': ['iam-idp'],
     'ivanti-connect': ['cust-api', 'iam-idp'],
+    'kemp-loadmaster': ['cust-api', 'partner-api', 'wso2-api'],
     'f5-gateway': ['cust-api', 'partner-api', 'waf-proxy', 'wso2-api'],
     'forti-vpn': ['sentry-auth', 'ivanti-epm', 'iam-idp', 'ad-identity', 'vault-creds', 'threat-det'],
     'cisco-asa': ['iam-idp', 'ad-identity'],
@@ -5309,6 +5321,8 @@
         id: credId,
         kind: targetAsset.layerIdx === 3 ? 'db_credential' : 'service_account',
         label: `${scope} credential for ${targetAsset.groupId}`,
+        provenance: 'synthetic_deployment_assumption',
+        description: `Scenario assumes a credential for ${targetAsset.label} is stored on ${srcAsset.label} and accessible with ${requiredSourceCapability}; the CVE itself does not grant this credential.`,
         scope,
         permissions,
         targetGroupIds: [],
@@ -5667,10 +5681,11 @@
     const randInt = (min, max) => Math.floor(rand(min, max + 1));
     const edgePool = Object.keys(EDGE_APPLIANCES);
     const applianceCount = randInt(5, 7);
-    const preferredIngress = fullEnterprise ? archetype.preferredIngressGroups[0]
-      : options.preferredIngress || (options.archetypeId ? archetype.preferredIngressGroups.find(g => edgePool.includes(g)) : undefined);
-    const pinned = fullEnterprise ? archetype.preferredIngressGroups : preset === 'demo' ? ['f5-gateway']
-      : preset === 'mixed' && edgePool.includes(preferredIngress) ? [preferredIngress] : [];
+    const preferredIngress = options.preferredIngress || (preset === 'demo' ? 'f5-gateway' : selectIngressAppliance(rng));
+    const pinned = [...new Set([
+      ...(preset !== 'logs' && edgePool.includes(preferredIngress) ? [preferredIngress] : []),
+      ...(fullEnterprise ? archetype.preferredIngressGroups : [])
+    ])];
     const selectedAppliances = new Set([
       ...pinned,
       ...shuffleWithRng(edgePool.filter(id => !pinned.includes(id)), rng).slice(0, applianceCount - pinned.length)
@@ -5904,6 +5919,8 @@
         id: credId,
         kind: targetAsset.layerIdx === 3 ? 'db_credential' : 'service_account',
         label: `${scope} credential for ${targetAsset.groupId}`,
+        provenance: 'synthetic_deployment_assumption',
+        description: `Scenario assumes a credential for ${targetAsset.label} is stored on ${srcAsset.label} and accessible with ${requiredSourceCapability}; the CVE itself does not grant this credential.`,
         scope,
         permissions,
         targetGroupIds: [],
@@ -6099,7 +6116,7 @@
       });
 
       const edgeAppliances = shuffleWithRng(keptAssets.filter(asset => asset.referenceCve), rng);
-      addCveFindingForAsset(edgeAppliances[0]);
+      addCveFindingForAsset(edgeAppliances.find(asset => asset.groupId === preferredIngress) || edgeAppliances[0]);
       if (edgeMisconfig) {
         const { id } = keptAssets.find(asset => asset.groupId === 'external-misconfig');
         const logToken = edgeMisconfig.illustration === 'git-to-idp';
@@ -6446,6 +6463,7 @@
       seed,
       preset,
       generationMode,
+      preferredIngress,
       asOfDate: options.asOfDate ?? null,
       scenarioId,
       walkthroughRouteAssetIds,
@@ -7361,6 +7379,7 @@
     formatSignedDelta,
     evaluateComparisonRun,
     evaluateComparisonMatrix,
+    selectIngressAppliance,
     createRng,
     hashSemanticKey,
     cveTooltip,
