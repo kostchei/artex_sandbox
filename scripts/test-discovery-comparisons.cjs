@@ -58,7 +58,7 @@ async function main(){
           background:getComputedStyle(feed).backgroundColor,color:getComputedStyle(feed).color,overflow:getComputedStyle(feed).overflowY};
       }));
       for(const item of geometry){assert(item.left<1&&item.right<1&&item.bottom<2,'Estate fills available space without side gutters');
-        assert.equal(item.background,'rgb(241, 243, 245)');assert.equal(item.color,'rgb(17, 17, 17)');assert.equal(item.overflow,'auto');}
+        assert.equal(item.background,'rgb(16, 25, 34)');assert.equal(item.color,'rgb(220, 230, 238)');assert.equal(item.overflow,'auto');}
     }
     if(process.env.DUAL_LAYOUT_SCREENSHOT)await page.screenshot({path:process.env.DUAL_LAYOUT_SCREENSHOT});
     for(const [i,panel] of panels.entries()){

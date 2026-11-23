@@ -74,6 +74,17 @@
     <div class="run-context">
       <div id="run-status" class="run-status running" role="status">Preparing infrastructure</div>
       <div class="elapsed-clock" role="timer" aria-label="Modeled elapsed time"><span>Modeled elapsed</span><strong id="model-clock">0 min</strong></div>
+      <div class="transport-strip" aria-label="Playback transport">
+        <button id="playback-toggle" class="trace-control" type="button" aria-label="Pause playback">Pause</button>
+        <select id="playback-duration" class="trace-control" aria-label="Playback duration" title="Normalized wall-clock playback duration">
+          <option value="30" selected>30s</option>
+          <option value="60">60s</option>
+        </select>
+        <div class="scrubber-wrap">
+          <input id="playback-scrubber" type="range" min="0" max="1000" value="0" aria-label="Playback timeline scrubber">
+          <div id="playback-pins" class="playback-pins" aria-label="Timeline milestones"></div>
+        </div>
+      </div>
     </div>
   </div>
   <div id="advanced-controls-panel" class="advanced-controls-panel" hidden>
@@ -108,12 +119,29 @@
   <div id="run-hud" role="status"></div>
 </header>
 <div class="single-stage">
-<aside id="single-activity" class="attack-feed" aria-label="Attack techniques used"><h3>TTP / CVE activity</h3><p class="feed-empty">Waiting for activity</p><ol></ol></aside>
-<main id="viewport" aria-label="Enterprise attack and defense canvas">
-  <div class="soc-ticker" aria-label="SOC tickets">
+<aside id="range-rail" class="range-rail" aria-label="Range Operations panel">
+  <div class="rail-tabs" role="tablist" aria-label="Operations views">
+    <button id="tab-btn-feed" class="rail-tab" role="tab" aria-selected="true" aria-controls="rail-panel-feed" data-rail-tab="feed">Attack Feed</button>
+    <button id="tab-btn-soc" class="rail-tab" role="tab" aria-selected="false" aria-controls="rail-panel-soc" data-rail-tab="soc">SOC Tickets <span id="soc-tab-count" class="rail-badge">0</span></button>
+    <button id="tab-btn-inspector" class="rail-tab" role="tab" aria-selected="false" aria-controls="rail-panel-inspector" data-rail-tab="inspector">Inspector</button>
+  </div>
+  <div id="rail-panel-feed" class="rail-panel" role="tabpanel" aria-labelledby="tab-btn-feed">
+    <div id="single-activity" class="attack-feed" aria-label="Attack techniques used">
+      <h3>TTP / CVE activity</h3>
+      <label class="probe-filter-toggle"><input id="toggle-failed-probes" type="checkbox"> <span id="failed-probes-label">Show failed probes (0)</span></label>
+      <p class="feed-empty">Waiting for activity</p>
+      <ol></ol>
+    </div>
+  </div>
+  <div id="rail-panel-soc" class="rail-panel" role="tabpanel" aria-labelledby="tab-btn-soc" hidden>
+    <p id="soc-empty" class="soc-empty">No SOC alerts or containment tickets recorded yet.</p>
     <div id="soc-cards" class="soc-cards" aria-live="off"></div>
   </div>
-
+  <div id="rail-panel-inspector" class="rail-panel" role="tabpanel" aria-labelledby="tab-btn-inspector" hidden>
+    <div id="asset-details" aria-label="Selected asset details" aria-live="polite" tabindex="0"></div>
+  </div>
+</aside>
+<main id="viewport" aria-label="Enterprise attack and defense canvas">
   <!-- Fullscreen SVG for wires & pulses -->
   <svg id="wire-svg"></svg>
 
@@ -126,8 +154,16 @@
       <span class="controller-bot-sub">Shared bot workspace</span>
     </span>
   </div>
+  <div id="pivot-callout" class="pivot-callout" role="status" hidden></div>
   <div id="attackers-layer" aria-label="Active attackers"></div>
-  <aside id="asset-details" aria-label="Selected asset details" aria-live="polite" tabindex="0"></aside>
+  <div id="canvas-legend" class="canvas-legend" aria-label="Canvas legend">
+    <span class="legend-item"><span class="legend-dot hit"></span>Compromised</span>
+    <span class="legend-item"><span class="legend-dot defended"></span>Prevented (WAF)</span>
+    <span class="legend-item"><span class="legend-dot contained"></span>Contained (SOAR)</span>
+    <span class="legend-item"><span class="legend-dot canary"></span>Canary Alert</span>
+    <span class="legend-item"><span class="legend-dot controller"></span>Shared Workspace / Exfil</span>
+    <span class="legend-item">3 Agents / 1 Operator</span>
+  </div>
 </main>
 </div>
 
@@ -170,20 +206,28 @@ let discoveryStarted = false;
 
 // Tickets are illustrative scenario events; severity is estimated, not a CVSS score.
 const socTickets = new Map();
-let socLooping = false;
+function activateRailTab(tabName) {
+  document.querySelectorAll('[data-rail-tab]').forEach(btn => {
+    const active = btn.dataset.railTab === tabName;
+    btn.setAttribute('aria-selected', String(active));
+    const panel = document.getElementById(`rail-panel-${btn.dataset.railTab}`);
+    if (panel) panel.hidden = !active;
+  });
+}
+document.querySelectorAll('[data-rail-tab]').forEach(btn => {
+  btn.addEventListener('click', () => activateRailTab(btn.dataset.railTab));
+});
 function renderSocTickets() {
   const cards = document.getElementById('soc-cards');
   const tickets = [...socTickets.values()];
+  const countEl = document.getElementById('soc-tab-count');
+  const emptyEl = document.getElementById('soc-empty');
+  if (countEl) countEl.textContent = String(tickets.length);
+  if (emptyEl) emptyEl.hidden = tickets.length > 0;
   cards.replaceChildren();
-  const loop = socLooping && tickets.length > 3;
-  cards.classList.toggle('looping', loop);
-  cards.style.setProperty('--soc-loop-duration', `${Math.max(24, tickets.length * 5)}s`);
-  cards.style.transform = loop ? '' : `translateY(-${Math.max(0, tickets.length - 3) * 42}px)`;
-  const displayed = loop ? [...tickets, ...tickets] : tickets;
-  displayed.forEach((ticket, index) => {
+  tickets.slice().reverse().forEach(ticket => {
     const card = document.createElement('div');
     card.className = 'soc-card';
-    if (index >= tickets.length) card.setAttribute('aria-hidden', 'true');
     const head = document.createElement('div'); head.className = 'soc-card-head';
     const title = document.createElement('span'); title.className = 'soc-title'; title.textContent = ticket.title;
     const severity = document.createElement('span'); severity.className = 'soc-severity'; severity.textContent = ticket.severity;
@@ -430,6 +474,7 @@ function layoutGraph(estate) {
       const extraWhy = whyLines.length ? `\n\n── Causal Inspection ("Why") ──\n${whyLines.join('\n')}` : '';
       const data = describeDatasetVolume(node, run.events.filter(event => event.timeSec <= evidenceTime));
       document.getElementById('asset-details').textContent = [node.el.title, data, extraWhy].filter(Boolean).join('\n');
+      if (!new URLSearchParams(location.search).has('embedded')) activateRailTab('inspector');
     };
     el.addEventListener('click', selectNode);
     el.addEventListener('focus', selectNode);
@@ -513,7 +558,7 @@ function updateDiscoveredMap(time) {
     }
     const headerH = isEmbedded ? 0 : (document.querySelector('.top-bar')?.getBoundingClientRect().height || 0);
     const minimum = isEmbedded ? plannedBottom + 64 : Math.max(520, window.innerHeight - headerH - 22);
-    const targetH = Math.max(minimum, bottom + 64);
+    const targetH = Math.max(minimum, bottom + (isEmbedded ? 64 : 84));
     viewportEl.style.height = `${targetH}px`;
     updateArchitectureBackdrop(w, targetH);
   }
@@ -737,6 +782,7 @@ if (controllerBotEl) {
   const selectController = () => {
     revealControllerWires(4000);
     document.getElementById('asset-details').textContent = controllerBotEl.title;
+    if (!new URLSearchParams(location.search).has('embedded')) activateRailTab('inspector');
   };
   controllerBotEl.addEventListener('click', selectController);
   controllerBotEl.addEventListener('focus', selectController);
@@ -1127,17 +1173,44 @@ function renderHistoricalTiming() {
 }
 renderHistoricalTiming();
 
+function updatePivotCallout(time) {
+  const pill = document.getElementById('pivot-callout');
+  if (!pill || !run || !discoveryStarted || attackerChoice !== 'artex') {
+    if (pill) pill.hidden = true;
+    return;
+  }
+  const links = typeof RunDiscovery?.controllerLinks === 'function'
+    ? RunDiscovery.controllerLinks(estate, run, time, discoveryStarted)
+    : [];
+  const dispatch = links.find(l => l.direction === 'from_controller');
+  const priorBlock = run.events.some(e => e.timeSec <= time && (e.outcome === 'blocked' || (e.outcome === 'ineligible' && e.timeSec > e.startSec)));
+  if (dispatch && priorBlock) {
+    const targetLabel = currentNodes.get(dispatch.assetId)?.label || dispatch.assetId;
+    pill.textContent = `Branch blocked/stalled → shared credential dispatched to ${targetLabel}`;
+    pill.hidden = false;
+  } else {
+    pill.hidden = true;
+  }
+}
+
 function showTime(time) {
   modeledTime = time;
   if(time>0)discoveryStarted=true;
   updateDiscoveredMap(time);
   renderAttackers(time);
+  updatePivotCallout(time);
   const elapsed = time === 0 ? '0 min' : formatEstimate(time);
   if (clock.textContent !== elapsed) clock.textContent = elapsed;
+  const scrubber = document.getElementById('playback-scrubber');
+  const endSec = phases.at(-1)?.time || 0;
+  if (scrubber) {
+    scrubber.value = endSec > 0 ? String(Math.round((Math.min(time, endSec) / endSec) * 1000)) : '0';
+  }
   if (!new URLSearchParams(location.search).has('embedded')) {
+    const hideFailedProbes = !document.getElementById('toggle-failed-probes')?.checked;
     AttackFeed.render(document.getElementById('single-activity'), AttackFeed.activity({
       estate, run, modeledTime, discoveryStarted, done:phaseIndex === phases.length, formatEstimate
-    }));
+    }), { hideFailedProbes });
   }
 }
 
@@ -1167,12 +1240,14 @@ function resetGraph() {
 
 function finishRun() {
   cancelAnimationFrame(frame);
+  playbackPaused = false;
+  playbackComplete = true;
+  updatePlaybackToggleButton();
   document.getElementById('run-status').classList.remove('running');
   document.getElementById('run-status').textContent = `${customDefenseConfig?.label || defenseLabels[defense]} · Run ${String(runNumber).padStart(2, '0')} · Complete on Infra ${infrastructureNumber}`;
   svg.querySelectorAll('.probe-wire').forEach(path => path.remove());
   for (; phaseIndex < phases.length; phaseIndex++) renderPhase(phases[phaseIndex]);
   showTime(phases.at(-1)?.time ?? 0);
-  socLooping = true;
   renderSocTickets();
   const { truncated, layerSuccessCounts, blockedTransitions } = run.summary;
   const successes = run.events.filter(event => event.outcome === 'succeeded');
@@ -1181,39 +1256,53 @@ function finishRun() {
   const asset = milestone && estate.assets.find(node => node.id === milestone.targetId);
   const evidence = milestone?.finding?.cveId || milestone?.technique;
   const sampleLogs = successes.find(event => event.finding?.technique === 'T1552.001');
-  const result = read ? `Protected record read at ${asset.label} (${formatEstimate(read.timeSec)})`
+  const result = read ? `${asset.label} (${formatEstimate(read.timeSec)})`
     : asset ? `Reached ${asset.label} (${formatEstimate(milestone.timeSec)})`
     : 'No access established';
-  const limit = truncated ? `Exploration incomplete · ${run.summary.evaluatedTransitions}/${run.summary.explorationLimit} transitions` : '';
-  const count = layerSuccessCounts[0];
+  const limit = truncated ? `Exploration incomplete (${run.summary.evaluatedTransitions}/${run.summary.explorationLimit})` : '';
   const containments = run.controls.filter(event => event.control === 'enforced');
   const canarySignals = run.controls.filter(event => event.control === 'signal' && event.source === 'canary');
   const late = read && containments.some(event => event.scope === read.scope && (run.causalEvents
     ? event.sequence > read.sequence && event.stateChanges.some(change => change.kind === 'session_invalidated' && change.sessionId === read.scope)
     : event.timeSec >= read.timeSec));
   const { canaries, responsePolicy } = run.defenseConfig;
-  const response = late ? 'SOAR contained after the read'
+  const response = late ? 'SOAR contained after read'
     : run.result.containedSessions ? `${run.result.containedSessions} ${run.result.containedSessions === 1 ? 'session' : 'sessions'} contained`
-    : canaries && responsePolicy === 'observe_only' ? (canarySignals.length ? 'Canary alerted (alert only)' : 'Canary untouched')
+    : canaries && responsePolicy === 'observe_only' ? (canarySignals.length ? 'Canary alerted' : 'Canary untouched')
     : run.controls.some(event => event.control === 'failed') ? 'Enforcement failed'
-    : run.controls.some(event => event.control === 'denied') ? 'Response authority unavailable'
-    : run.controls.some(event => event.control === 'signal') ? 'Alert received; no confirmed enforcement'
+    : run.controls.some(event => event.control === 'denied') ? 'Authority unavailable'
+    : run.controls.some(event => event.control === 'signal') ? 'Alerted (unconfirmed)'
     : responsePolicy !== 'observe_only' ? 'No matching signal' : '';
   runHud.className = run.result.style;
-  const illustration = run.events.some(event => event.outcome === 'succeeded' && event.finding?.illustration === 'git-to-idp')
-    ? 'Illustrative branch ends at IdP admin' : '';
   const activeGroup = activePre2023Group();
-  const group = run.lanes === 1 ? pre2023Groups[activeGroup] : '';
+  const actorTag = run.lanes === 1 ? pre2023Groups[activeGroup] : 'ARTEX';
   const entryFailure = run.lanes === 1 && !successes.length && run.events.find(event => !event.sourceId && event.outcome === 'ineligible' &&
     event.finding?.kind === 'phishing_attachment' && WireEngine.gangTechniqueEvidence(activeGroup,event.finding.technique));
   const lateral = RunDiscovery.lateralStatus(estate,run);
-  runHud.textContent = [group, run.result.label, result, evidence, limit, sampleLogs?.finding.title, `${count} external ${count === 1 ? 'entry' : 'entries'} reached`,
-    entryFailure?.reason,
-    lateral && `${lateral.summary}: ${lateral.detail}`,
+  const lateralSummary = (!read && !run.summary.encryptedEndpointIds?.length && lateral)
+    ? `${lateral.summary}: ${lateral.detail}`
+    : lateral?.summary || '';
+  const readVol = read ? describeDatasetVolume(estate.assets.find(node => node.id === read.targetId), run.events) : '';
+  const controlsSummary = [
+    blockedTransitions ? `${blockedTransitions} blocked` : '',
+    run.summary.suppressedTransitions ? `${run.summary.suppressedTransitions} suppressed` : '',
+    response
+  ].filter(Boolean).join(' · ');
+  const fullSummary = [
+    actorTag,
+    run.result.label,
+    result,
+    readVol,
     run.summary.encryptedEndpointIds?.length ? `${run.summary.encryptedEndpointIds.length} endpoints encrypted` : '',
-    read ? describeDatasetVolume(estate.assets.find(node => node.id === read.targetId), run.events) : '',
-    run.summary.persistentEndpointIds?.length ? `Persistence established on ${run.summary.persistentEndpointIds.length} endpoints` : '',
-    blockedTransitions ? `${blockedTransitions} blocked` : '', run.summary.suppressedTransitions ? `${run.summary.suppressedTransitions} effects suppressed` : '', response, illustration].filter(Boolean).join(' · ');
+    evidence,
+    limit,
+    sampleLogs?.finding.title,
+    entryFailure?.reason,
+    lateralSummary,
+    controlsSummary
+  ].filter(Boolean).join(' · ');
+  runHud.textContent = fullSummary;
+  runHud.title = fullSummary;
 }
 
 function activePre2023Group() {
@@ -1263,6 +1352,123 @@ function syncSwitches(cfg) {
 }
 syncSwitches(normalizeDefenseConfig(defense));
 
+let playbackPaused = false;
+let playbackComplete = false;
+let playbackAnchorNow = null;
+let playbackAnchorTime = 0;
+
+function getPlaybackDurationMs() {
+  const val = Number(document.getElementById('playback-duration')?.value);
+  return (Number.isFinite(val) && val > 0 ? val : 30) * 1000;
+}
+
+function updatePlaybackToggleButton() {
+  const btn = document.getElementById('playback-toggle');
+  if (!btn) return;
+  btn.textContent = playbackComplete ? 'Replay' : playbackPaused ? 'Play' : 'Pause';
+  btn.setAttribute('aria-label', playbackComplete ? 'Replay simulation' : playbackPaused ? 'Resume playback' : 'Pause playback');
+}
+
+function renderPlaybackPins() {
+  const container = document.getElementById('playback-pins');
+  if (!container || !run) return;
+  container.replaceChildren();
+  const endSec = phases.at(-1)?.time || 0;
+  if (endSec <= 0) return;
+  const successEvents = run.events.filter(e => e.outcome === 'succeeded');
+  const pins = [
+    { label: 'Foothold', timeSec: successEvents.find(e => !e.sourceId)?.timeSec, cls: '' },
+    { label: 'Breakout', timeSec: successEvents.find(e => e.sourceId && e.sourceId !== e.targetId && e.relationshipId)?.timeSec, cls: '' },
+    { label: 'First Alert', timeSec: run.controls.find(c => c.control === 'signal')?.timeSec, cls: 'pin-alert' },
+    { label: 'Contained', timeSec: run.controls.find(c => c.control === 'enforced')?.timeSec, cls: '' },
+    { label: 'Exfil', timeSec: successEvents.find(e => e.actionKind === 'data_exfiltration')?.timeSec, cls: 'pin-impact' }
+  ].filter(p => Number.isFinite(p.timeSec));
+  for (const pin of pins) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = `playback-pin ${pin.cls}`.trim();
+    el.style.left = `${Math.max(0, Math.min(100, (pin.timeSec / endSec) * 100))}%`;
+    el.title = `${pin.label} (${formatEstimate(pin.timeSec)})`;
+    el.setAttribute('aria-label', `Jump to ${pin.label}`);
+    el.addEventListener('click', () => seekToTime(pin.timeSec));
+    container.appendChild(el);
+  }
+}
+
+function seekToTime(targetSec) {
+  if (!run) return;
+  cancelAnimationFrame(frame);
+  const endSec = phases.at(-1)?.time || 0;
+  const clamped = Math.max(0, Math.min(endSec, targetSec));
+  playbackPaused = clamped < endSec;
+  playbackComplete = clamped >= endSec;
+  resetGraph();
+  phaseIndex = 0;
+  discoveryStarted = clamped > 0;
+  while (phaseIndex < phases.length && phases[phaseIndex].time <= clamped) {
+    renderPhase(phases[phaseIndex], false);
+    phaseIndex++;
+  }
+  showTime(clamped);
+  if (clamped >= endSec && phaseIndex === phases.length) {
+    finishRun();
+  } else {
+    document.getElementById('run-status').classList.remove('running');
+    document.getElementById('run-status').textContent = `${customDefenseConfig?.label || defenseLabels[defense]} · Run ${String(runNumber).padStart(2, '0')} · Paused at ${formatEstimate(clamped)}`;
+    updatePlaybackToggleButton();
+  }
+}
+
+function startPlaybackLoop(fromTime = 0) {
+  cancelAnimationFrame(frame);
+  const endSec = phases.at(-1)?.time || 0;
+  playbackPaused = false;
+  playbackComplete = false;
+  playbackAnchorNow = null;
+  playbackAnchorTime = fromTime;
+  updatePlaybackToggleButton();
+  document.getElementById('run-status').classList.add('running');
+  function tick(now) {
+    if (playbackPaused) return;
+    if (playbackAnchorNow === null) playbackAnchorNow = now;
+    const durationMs = getPlaybackDurationMs();
+    const targetTime = endSec <= 0
+      ? 0
+      : Math.min(endSec, playbackAnchorTime + ((now - playbackAnchorNow) / durationMs) * endSec);
+    let advancedPhase = false;
+    while (phaseIndex < phases.length && phases[phaseIndex].time <= targetTime) {
+      const ph = phases[phaseIndex];
+      showProbes(ph.events, run.lanes);
+      renderPhase(ph, true);
+      phaseIndex++;
+      advancedPhase = true;
+    }
+    showTime(targetTime);
+    if (endSec === 0 || (targetTime >= endSec && phaseIndex >= phases.length)) {
+      finishRun();
+      return;
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  frame = requestAnimationFrame(tick);
+}
+
+function togglePlayback() {
+  if (!run) return;
+  if (playbackComplete) {
+    playRun();
+    return;
+  }
+  if (playbackPaused) {
+    startPlaybackLoop(modeledTime);
+  } else {
+    cancelAnimationFrame(frame);
+    playbackPaused = true;
+    document.getElementById('run-status').classList.remove('running');
+    updatePlaybackToggleButton();
+  }
+}
+
 function playRun() {
   cancelAnimationFrame(frame);
   const attackerId = attackerChoice === 'pre2023' ? activePre2023Group() : 'artex';
@@ -1291,39 +1497,16 @@ function playRun() {
     .map(([time, events]) => ({ time, events }));
   phaseIndex = 0;
   modeledTime = 0;
-  socLooping = false;
   delete document.querySelector('#single-activity ol').dataset.signature;
   document.getElementById('single-activity').scrollTop = 0;
   resetGraph();
+  renderPlaybackPins();
   runHud.className = '';
   runHud.textContent = attackerChoice === 'artex' ? 'Exploring reachable services' : `${pre2023Groups[attackerId]} · Exploring reachable services`;
+  runHud.title = runHud.textContent;
   showTime(0);
   renderRunEvidence(-1);
-
-  let startedAt = null;
-  let duration;
-  let fromTime;
-  function tick(now) {
-    const phase = phases[phaseIndex];
-    if (!phase) {
-      finishRun();
-      return;
-    }
-    if (startedAt === null) {
-      startedAt = now;
-      fromTime = modeledTime;
-      duration = Math.max(showProbes(phase.events, run.lanes), 650);
-    }
-    const progress = Math.min(1, (now - startedAt) / duration);
-    showTime(fromTime + (phase.time - fromTime) * progress);
-    if (progress === 1) {
-      renderPhase(phase, true);
-      phaseIndex++;
-      startedAt = null;
-    }
-    frame = requestAnimationFrame(tick);
-  }
-  frame = requestAnimationFrame(tick);
+  startPlaybackLoop(0);
 }
 
 modeButtons.forEach(button => {
@@ -1500,6 +1683,22 @@ activityToggle.addEventListener('click', () => {
 document.getElementById('new-run-btn').addEventListener('click', newInfra);
 document.getElementById('map-replay-btn').addEventListener('click', playRun);
 document.getElementById('map-results-btn').addEventListener('click', finishRun);
+document.getElementById('playback-toggle')?.addEventListener('click', togglePlayback);
+document.getElementById('playback-duration')?.addEventListener('change', () => {
+  if (!playbackPaused && !playbackComplete && run) startPlaybackLoop(modeledTime);
+});
+document.getElementById('playback-scrubber')?.addEventListener('input', event => {
+  const endSec = phases.at(-1)?.time || 0;
+  seekToTime((Number(event.target.value) / 1000) * endSec);
+});
+document.getElementById('toggle-failed-probes')?.addEventListener('change', () => showTime(modeledTime));
+document.addEventListener('keydown', event => {
+  if (event.code !== 'Space') return;
+  const tag = document.activeElement?.tagName;
+  if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A'].includes(tag) || document.activeElement?.classList?.contains('node')) return;
+  event.preventDefault();
+  togglePlayback();
+});
 window.addEventListener('resize', () => {
   resetGraph();
   phases.slice(0, phaseIndex).forEach(phase => renderPhase(phase));

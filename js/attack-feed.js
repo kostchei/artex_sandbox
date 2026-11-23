@@ -41,13 +41,18 @@ window.AttackFeed = {
         asset:lateral.reachedTargets.length?'Other lateral access succeeded':'Established foothold',outcome:'ineligible'});
       return activity.sort((a,b)=>Number(b.isExport)-Number(a.isExport) || b.time-a.time || b.id-a.id);
   },
-  render(feed, activity) {
+  render(feed, activity, options = {}) {
     const list=feed.querySelector('ol');
-    const signature=activity.map(item=>item.id).join(',');
+    const isFailedProbe = item => item.code==='NO NEW ACCESS' || item.code==='PATH REVIEW';
+    const hiddenCount = activity.filter(isFailedProbe).length;
+    const filtered = options.hideFailedProbes ? activity.filter(item=>!isFailedProbe(item)) : activity;
+    const label = feed.querySelector('#failed-probes-label');
+    if (label) label.textContent = `Show failed probes (${hiddenCount})`;
+    const signature=`${options.hideFailedProbes ? 'f' : 'a'}:${filtered.map(item=>item.id).join(',')}`;
     if(list.dataset.signature===signature)return;
     list.dataset.signature=signature;
     const offset=feed.scrollTop, previousHeight=feed.scrollHeight;
-    const entries=activity.map(item=>{
+    const entries=filtered.map(item=>{
       const entry=document.createElement('li');entry.dataset.eventId=item.id;entry.dataset.time=item.time;
       const code=document.createElement('strong');code.textContent=item.code;
       const title=document.createElement('span');title.textContent=item.title;
@@ -56,7 +61,7 @@ window.AttackFeed = {
       const when=document.createElement('time');when.textContent=`${item.elapsed} elapsed · ${item.outcome==='ineligible'?(item.isExport?'not attempted':'no new access'):item.outcome}`;
       entry.append(code,title,asset,detail,when);return entry;
     });
-    list.replaceChildren(...entries);feed.querySelector('.feed-empty').hidden=activity.length>0;
+    list.replaceChildren(...entries);feed.querySelector('.feed-empty').hidden=filtered.length>0;
     feed.scrollTop=offset>0?offset+feed.scrollHeight-previousHeight:0;
   }
 };

@@ -203,7 +203,15 @@ async function main(){
     assert.equal(await page.locator('[data-attacker="artex"]').getAttribute('aria-pressed'),'true');
     await page.click('#map-replay-btn');
     await page.waitForTimeout(1600);
-    assert(await page.evaluate(()=>phaseIndex>0),'Animation must advance its event history');
+    assert(await page.evaluate(()=>phaseIndex>0 || modeledTime>0),'Animation must advance its event history');
+    await page.click('#playback-toggle');
+    const pausedTime = await page.evaluate(() => modeledTime);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => modeledTime), pausedTime, 'Pause must freeze modeled clock');
+    await page.evaluate(() => { const end = phases.at(-1)?.time || 0; seekToTime(end); });
+    const scrubbedRun = await page.evaluate(() => runHud.textContent);
+    await page.click('#map-replay-btn'); await page.click('#map-results-btn');
+    assert.equal(scrubbedRun, await page.evaluate(() => runHud.textContent), 'Scrubbing to end matches Replay + Results');
     await page.click('#map-results-btn');
     await page.click('#advanced-controls-toggle');
     await page.locator('#ctrl-virtual-patching').setChecked(true);
